@@ -7,6 +7,7 @@ const IMG = {
 
 /* ===== Dados padrão (exemplo). Depois do primeiro salvamento na ADM, tudo passa a vir do banco de dados. ===== */
 const SENHA_PADRAO_HASH = '273c05374d383bb1712c4d43c0b597b3131341ac7e8a4973f73589692eccf117';
+const ENDERECO_EXEMPLO = 'Rua Exemplo, 123 – Centro\nCidade – UF';
 const DEFAULT_SOBRE = {
   horarios: 'Segunda a sexta-feira: 07h às 18h\nSábados: 07h às 14h\nDomingos e feriados: sob consulta',
   horariosNota: 'Pedidos feitos fora do horário comercial são respondidos no próximo período de atendimento.'
@@ -24,8 +25,8 @@ const DEFAULT_CFG = {
   whatsapp: '5511999999999',
   whatsappExibir: '(11) 99999-9999',
   links: [{ id: 'l1', titulo: 'Siga a Vitória Gelo no Instagram', sub: '@vitoriagelo', url: 'https://www.instagram.com/' }],
-  endereco: 'Rua Exemplo, 123 – Centro\nCidade – UF',
-  mapaUrl: '',
+  endereco: 'Rua das Acácias, 245 – Jardim Paulista\nSão Paulo – SP',
+  mapaUrl: 'https://www.google.com/maps/search/Rua+das+Ac%C3%A1cias,+245+%E2%80%93+Jardim+Paulista%0AS%C3%A3o+Paulo+%E2%80%93+SP/@-23.2878964,-46.8329438,128200m/data=!3m2!1e3!4b1?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D',
   heroFoto: '',
   sobre: DEFAULT_SOBRE,
   categorias: DEFAULT_CATS,
@@ -246,12 +247,18 @@ const razao = s => { const [a, b] = String(s).split('/').map(Number); return a /
 
 /* ===== Armazenamento: banco compartilhado quando existe; senão, só neste navegador ===== */
 const LS = 'bella-bio-demo-v1';
+function migrarEnderecoExemplo(c) {
+  if (!c || typeof c !== 'object') return c;
+  const atual = String(c.endereco || '').replace(/\r\n?/g, '\n').trim();
+  if (atual !== ENDERECO_EXEMPLO) return c;
+  return { ...c, endereco: DEFAULT_CFG.endereco, mapaUrl: c.mapaUrl || DEFAULT_CFG.mapaUrl };
+}
 function carregarLocal() {
   try {
     const raw = localStorage.getItem(LS);
     if (!raw) return;
     const d = JSON.parse(raw);
-    if (d && d.cfg) { cfg = { ...DEFAULT_CFG, ...d.cfg }; semeado = !!cfg.iniciado; }
+    if (d && d.cfg) { cfg = migrarEnderecoExemplo({ ...DEFAULT_CFG, ...d.cfg }); semeado = !!cfg.iniciado; }
     if (d && Array.isArray(d.produtos)) produtos = d.produtos;
     if (d && d.fotos && typeof d.fotos === 'object') fotosMap = d.fotos;
   } catch (e) {}
@@ -274,7 +281,7 @@ async function iniciarArmazenamento() {
   const erro = () => { clearTimeout(limite); if (carregando) { carregando = false; refrescar(); } };
   db.doc('config/site').onSnapshot(s => {
     clearTimeout(limite);
-    cfg = s.exists ? { ...DEFAULT_CFG, ...s.data() } : JSON.parse(JSON.stringify(DEFAULT_CFG));
+    cfg = migrarEnderecoExemplo(s.exists ? { ...DEFAULT_CFG, ...s.data() } : JSON.parse(JSON.stringify(DEFAULT_CFG)));
     semeado = !!cfg.iniciado;
     carregando = false;
     recalcular();
@@ -889,7 +896,7 @@ function telaInicio(keep) {
       ${(cfg.links || []).filter(l => urlOk(l.url)).map(l => banner({ href: esc(l.url), ext: true, t: l.titulo, s: l.sub, b: 'Acessar', img: fotoLink(l.id) || '', pos: 'center' })).join('')}
     </nav>
     ${blocoInfo()}
-    <p class="foot">Modelo de demonstração · produtos, horário e endereço de exemplo</p>
+    <p class="foot">Modelo de demonstração · produtos e horário de exemplo</p>
   `, keep);
 }
 
