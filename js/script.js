@@ -274,9 +274,26 @@ function recalcular() {
 }
 async function iniciarArmazenamento() {
   let db = null;
-  try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
+
+  /* Supabase opcional. Sem URL + chave pública, mantém window.claude ou localStorage. */
+  const supabaseUrl = window.SUPABASE_URL || '';
+  const supabaseKey = window.SUPABASE_ANON_KEY || window.SUPABASE_PUBLISHABLE_KEY || '';
+  if (supabaseUrl && supabaseKey && window.criarSupabaseDb) {
+    try { db = window.criarSupabaseDb(supabaseUrl, supabaseKey); } catch (e) { db = null; }
+  }
+
+  if (!db) { try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; } }
   if (!db) { carregarLocal(); carregando = false; rotear(); return; }
   store.db = db;
+
+  if (db.__supabase) {
+    try {
+      const { data } = await db.__supabase.auth.getSession();
+      const session = data && data.session;
+      const appMetadata = session && session.user && session.user.app_metadata ? session.user.app_metadata : {};
+      admin.logado = !!session && appMetadata.role === 'admin';
+    } catch (e) { admin.logado = false; }
+  }
   const limite = setTimeout(() => { if (carregando) { carregando = false; refrescar(); } }, 8000);
   const erro = () => { clearTimeout(limite); if (carregando) { carregando = false; refrescar(); } };
   db.doc('config/site').onSnapshot(s => {
@@ -300,7 +317,9 @@ async function iniciarArmazenamento() {
 async function semear() {
   if (!store.db || semeado) return;
   for (const p of DEFAULT_PRODS) await store.db.doc('produtos/' + p.id).set(p);
-  await store.db.doc('config/site').set({ ...cfg, iniciado: true });
+  const cfgInicial = { ...cfg, iniciado: true };
+  if (store.db.__supabase) cfgInicial.senhaHash = '';
+  await store.db.doc('config/site').set(cfgInicial);
   semeado = true;
 }
 async function gravarFotoDoc(k, data) {
@@ -329,11 +348,16 @@ async function excluirProduto(id) {
   if (!salvarLocal()) { produtos = antes; throw new Error('local'); }
 }
 async function gravarCfg(novo) {
-  if (store.db) { await semear(); await store.db.doc('config/site').set({ ...novo, iniciado: true }); return; }
+  if (store.db) {
+    const salvar = { ...novo, iniciado: true };
+    if (store.db.__supabase) salvar.senhaHash = '';
+    await semear(); await store.db.doc('config/site').set(salvar); return;
+  }
   const antes = cfg; cfg = { ...novo };
   if (!salvarLocal()) { cfg = antes; throw new Error('local'); }
 }
 function msgErroGravar() {
+  if (store.db && store.db.__supabase) return 'Não foi possível salvar. Verifique sua sessão admin e as permissões do Supabase.';
   if (store.db) return 'Não foi possível salvar. Neste ambiente de teste só quem tem permissão de edição consegue salvar.';
   return 'Não foi possível salvar neste navegador. Tente uma foto menor.';
 }
@@ -1091,16 +1115,21 @@ function telaAdm(keep) {
 }
 
 function telaLogin() {
+  const supabaseLogin = store.db && store.db.__supabase;
   setView(`
     ${topo('<a class="back" href="#inicio">← Voltar</a>')}
     <h2 class="adm-h" data-foco>Área da <em>administração</em></h2>
-    <p class="res-text">Acesso restrito à equipe. Digite a senha para cadastrar produtos, editar links e horários.</p>
+    <p class="res-text">Acesso restrito à equipe. ${supabaseLogin ? 'Entre com sua conta admin do Supabase.' : 'Digite a senha para cadastrar produtos, editar links e horários.'}</p>
     <form class="box" id="form-login" autocomplete="off">
+      ${supabaseLogin ? `<div class="field">
+        <label for="adm-email">E-mail</label>
+        <input type="email" id="adm-email" value="${esc(window.SUPABASE_ADMIN_EMAIL || '')}" autocomplete="username" required>
+      </div>` : ''}
       <div class="field">
         <label for="adm-senha">Senha</label>
         <input type="password" id="adm-senha" autocomplete="current-password" required>
       </div>
-      <p class="msg erro" id="login-erro" role="alert" hidden>Senha incorreta. Tente de novo.</p>
+      <p class="msg erro" id="login-erro" role="alert" hidden>${supabaseLogin ? 'E-mail ou senha incorretos.' : 'Senha incorreta. Tente de novo.'}</p>
       <button class="btn" type="submit">Entrar</button>
     </form>
   `);
@@ -1314,7 +1343,7 @@ function formAjustes() {
       <p class="msg erro" id="senha-erro" role="alert" hidden></p>
       <button class="btn ghost" type="submit">Trocar senha</button>
     </form>
-    <p class="note">${store.db ? 'Os dados ficam salvos no banco do artefato e aparecem para todos os visitantes.' : 'Neste ambiente de teste os dados ficam salvos só neste navegador.'}</p>
+    <p class="note">${store.db && store.db.__supabase ? 'Os dados ficam salvos no Supabase e aparecem para todos os visitantes.' : store.db ? 'Os dados ficam salvos no banco do artefato e aparecem para todos os visitantes.' : 'Neste ambiente de teste os dados ficam salvos só neste navegador.'}</p>
   `;
 }
 
@@ -1347,7 +1376,7 @@ function refrescar() {
 }
 
 /* ===== Eventos ===== */
-app.addEventListener('click', e => {
+app.addEventListener('click', async e => {
   const t = e.target;
   const pick = t.closest('[data-pick]');
   if (pick) {
@@ -1376,6 +1405,7 @@ app.addEventListener('click', e => {
   if (t.closest('[data-sair]')) {
     admin.temaPrev = null; aplicarTema();
     admin.logado = false; admin.edit = null;
+    if (store.db && store.db.__supabase) { try { await store.db.__supabase.auth.signOut(); } catch (x) {} }
     try { sessionStorage.removeItem('bella-adm'); } catch (x) {}
     location.hash = '#inicio'; return;
   }
@@ -1472,6 +1502,29 @@ app.addEventListener('submit', async e => {
 
   if (id === 'form-login') {
     const erro = document.getElementById('login-erro');
+    const supabaseLogin = store.db && store.db.__supabase;
+
+    if (supabaseLogin) {
+      try {
+        const { data, error } = await store.db.__supabase.auth.signInWithPassword({
+          email: val('adm-email').trim(),
+          password: val('adm-senha')
+        });
+        const user = data && data.user;
+        const appMetadata = user && user.app_metadata ? user.app_metadata : {};
+        if (error || !user || appMetadata.role !== 'admin') {
+          try { await store.db.__supabase.auth.signOut(); } catch (x) {}
+          erro.textContent = 'E-mail, senha ou permissão admin incorretos.';
+          erro.hidden = false;
+          return;
+        }
+        admin.logado = true;
+        try { sessionStorage.setItem('bella-adm', '1'); } catch (x) {}
+        telaAdm();
+      } catch (x) { erro.textContent = 'Não foi possível verificar sua conta.'; erro.hidden = false; }
+      return;
+    }
+
     try {
       const h = await sha(val('adm-senha'));
       if (h === (cfg.senhaHash || SENHA_PADRAO_HASH)) {
@@ -1565,9 +1618,14 @@ app.addEventListener('submit', async e => {
     if (a !== b) { erro.textContent = 'As duas senhas não são iguais.'; erro.hidden = false; return; }
     erro.hidden = true;
     try {
-      await gravarCfg({ ...cfg, senhaHash: await sha(a) });
+      if (store.db && store.db.__supabase) {
+        const { error } = await store.db.__supabase.auth.updateUser({ password: a });
+        if (error) throw error;
+      } else {
+        await gravarCfg({ ...cfg, senhaHash: await sha(a) });
+      }
       aviso('Senha trocada.'); telaAdm();
-    } catch (err) { aviso(msgErroGravar(err), true); }
+    } catch (err) { erro.textContent = 'Não foi possível trocar a senha.'; erro.hidden = false; aviso(msgErroGravar(err), true); }
   }
 });
 
