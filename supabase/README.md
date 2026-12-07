@@ -31,8 +31,8 @@ Documentos usados pelo app:
 - `fotos/<slot>` → `data` = `{ "data": "data:image/...;base64,..." }`
 - `fotos/link-<id>` → `data` = `{ "data": "data:image/...;base64,..." }`
 
-O app usa Realtime `postgres_changes`. A migration adiciona `public.documents` à publication `supabase_realtime`.  
-Se receber “table already added”, remova apenas a linha `alter publication ...` e rode o restante.
+O app usa Realtime `postgres_changes`. A migration adiciona `public.documents` à publication `supabase_realtime`, se ainda não existir, e habilita `replica identity full`.
+A verificação em `pg_publication_tables` torna essa parte idempotente.
 
 Fotos atualmente são imagens reduzidas em base64 dentro de `jsonb`. Funciona no mínimo, mas **Supabase Storage + URLs públicas** é melhor para volume; exige alterar `fotoOk`, `gravarFotoDoc` e uploads.
 
@@ -60,8 +60,9 @@ O usuário precisa ter `app_metadata.role = 'admin'`; não use `user_metadata`, 
 
 RLS permite:
 
-- `anon` + `authenticated`: **ler** `documents`;
-- `authenticated` + `app_metadata.role = 'admin'`: **inserir / alterar / apagar**.
+- `anon` + `authenticated`: **ler** `config/site`, `produtos/*`, `fotos/*`;
+- `authenticated` + `app_metadata.role = 'admin'`: **ler tudo / inserir / alterar / apagar**;
+- `anon` não tem `insert`, `update` nem `delete`; `authenticated` sem `app_metadata.role='admin'` também não.
 
 O app também confere `app_metadata.role === 'admin'` no login. Usuários `authenticated` sem esse papel não conseguem salvar.
 
@@ -90,7 +91,7 @@ O `senhaHash` legado permanece apenas para o fallback `localStorage` / `window.c
 
 Teste explicitamente:
 
-- visitante `anon` consegue ler, mas não inserir/alterar/apagar;
+- visitante `anon` consegue ler `config/site`, `produtos/*`, `fotos/*`, mas não inserir/alterar/apagar;
 - usuário `authenticated` **sem** `app_metadata.role='admin'` não consegue inserir/alterar/apagar;
 - admin consegue salvar `config/site`, `produtos/*`, `fotos/*`;
 - `config/site.endereco`, `mapaUrl`, `iniciado`, `senhaHash`, `tema`, `textos`, `quiz` e `msgs` estão corretos;

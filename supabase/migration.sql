@@ -1,5 +1,5 @@
+
 -- Supabase shared persistence for Vitória Gelo.
--- Run once in Supabase Dashboard > SQL Editor (or as a Supabase migration).
 
 create table if not exists public.documents (
   id text primary key,
@@ -19,34 +19,64 @@ drop policy if exists "documents_admin_insert" on public.documents;
 drop policy if exists "documents_admin_update" on public.documents;
 drop policy if exists "documents_admin_delete" on public.documents;
 
+-- Leitura pública apenas dos dados necessários ao site.
 create policy "documents_public_read"
-on public.documents for select
+on public.documents
+for select
 to anon, authenticated
-using (true);
+using (
+  id = 'config/site'
+  OR id LIKE 'produtos/%'
+  OR id LIKE 'fotos/%'
+  OR (
+    (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+  )
+);
 
--- Requires an authenticated Supabase user whose app_metadata.role is 'admin'.
--- app_metadata cannot be changed by regular authenticated users.
+-- Apenas administradores podem inserir.
 create policy "documents_admin_insert"
 on public.documents for insert
 to authenticated
-with check ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+with check (
+  (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+);
 
+-- Apenas administradores podem atualizar.
 create policy "documents_admin_update"
 on public.documents for update
 to authenticated
-using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-with check ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+using (
+  (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+)
+with check (
+  (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+);
 
+-- Apenas administradores podem excluir.
 create policy "documents_admin_delete"
 on public.documents for delete
 to authenticated
-using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+using (
+  (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+);
 
--- Realtime. On Supabase this publication normally already exists.
+-- Configuração do Realtime (idempotente).
 alter table public.documents replica identity full;
-alter publication supabase_realtime add table public.documents;
 
--- Local-password hash is only for the non-Supabase fallback, not Supabase Auth.
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'documents'
+  ) then
+    execute 'alter publication supabase_realtime add table public.documents';
+  end if;
+end $$;
+
+-- Remove hash de senha local dos dados armazenados.
 update public.documents
 set data = data - 'senhaHash'
 where id = 'config/site'

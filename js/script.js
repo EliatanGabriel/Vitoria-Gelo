@@ -318,7 +318,7 @@ async function semear() {
   if (!store.db || semeado) return;
   for (const p of DEFAULT_PRODS) await store.db.doc('produtos/' + p.id).set(p);
   const cfgInicial = { ...cfg, iniciado: true };
-  if (store.db.__supabase) cfgInicial.senhaHash = '';
+  if (store.db.__supabase) delete cfgInicial.senhaHash;
   await store.db.doc('config/site').set(cfgInicial);
   semeado = true;
 }
@@ -350,7 +350,7 @@ async function excluirProduto(id) {
 async function gravarCfg(novo) {
   if (store.db) {
     const salvar = { ...novo, iniciado: true };
-    if (store.db.__supabase) salvar.senhaHash = '';
+    if (store.db.__supabase) delete salvar.senhaHash;
     await semear(); await store.db.doc('config/site').set(salvar); return;
   }
   const antes = cfg; cfg = { ...novo };

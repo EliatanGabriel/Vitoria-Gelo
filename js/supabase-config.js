@@ -1,5 +1,5 @@
-/* Opcional. Vazio = localStorage. Preencha com URL + chave pública/anon/publishable. NUNCA service_role/secret. */
-window.SUPABASE_URL = window.SUPABASE_URL || '';
-window.SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || window.SUPABASE_PUBLISHABLE_KEY || '';
-window.SUPABASE_ADMIN_EMAIL = window.SUPABASE_ADMIN_EMAIL || '';
-/* Chave pública pode ficar no cliente somente com RLS correto. */
+window.SUPABASE_URL = 'https://gdqfyckxgedytxlqcdqh.supabase.co';
+
+window.SUPABASE_ANON_KEY = 'sb_publishable_f1iSO5XMiqijKXDYU6d-6w_3Hw4pe3z';
+
+window.SUPABASE_ADMIN_EMAIL = '';
