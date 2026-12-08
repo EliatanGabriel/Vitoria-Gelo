@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,5 +37,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Requer Supabase CLI e projeto de teste; não rodar contra produção.
-      - run: command -v supabase >/dev/null 2>&1 || { echo "Supabase CLI ausente; testes RLS não executados."; exit 0; }
-      - run: supabase test db supabase/tests/rls.sql
+      - run: |
+          if ! command -v supabase >/dev/null 2>&1; then
+            echo "Supabase CLI ausente; testes RLS não executados."
+            exit 0
+          fi
+          supabase start
+          supabase test db supabase/tests/rls.sql
