@@ -28,13 +28,15 @@ Documentos usados pelo app:
 
 - `config/site` → `data` = `cfg`, incluindo `endereco`, `mapaUrl`, `sobre`, `links`, `iniciado`, `tema`, `textos`, `quiz`, `msgs` etc.
 - `produtos/<id>` → `data` = produto
-- `fotos/<slot>` → `data` = `{ "data": "data:image/...;base64,..." }`
-- `fotos/link-<id>` → `data` = `{ "data": "data:image/...;base64,..." }`
+- `fotos/<slot>` → `data` = `{ "data": "https://...supabase.co/storage/v1/object/public/fotos/..." }`
+- `fotos/link-<id>` → `data` = `{ "data": "https://...supabase.co/storage/v1/object/public/fotos/..." }`
 
 O app usa Realtime `postgres_changes`. A migration adiciona `public.documents` à publication `supabase_realtime`, se ainda não existir, e habilita `replica identity full`.
 A verificação em `pg_publication_tables` torna essa parte idempotente.
 
-Fotos atualmente são imagens reduzidas em base64 dentro de `jsonb`. Funciona no mínimo, mas **Supabase Storage + URLs públicas** é melhor para volume; exige alterar `fotoOk`, `gravarFotoDoc` e uploads.
+Com Supabase, uploads novos são reduzidos no navegador e enviados ao bucket público `fotos` (JPEG/PNG/WebP, limite de 512 KiB); `documents` guarda apenas a URL pública. Fotos em base64 legadas ainda podem ser exibidas e são migradas em **ADM → Fotos → Migrar fotos antigas para Storage**. No fallback `localStorage`, imagens reduzidas continuam embutidas.
+
+A migration cria o bucket e policies: leitura pública; insert/update/delete apenas para `app_metadata.role = 'admin'`. Sem Supabase, `fotoOk` também aceita imagens base64 seguras (JPEG/PNG/WebP) e assets locais.
 
 ## 3. Criar admin
 
