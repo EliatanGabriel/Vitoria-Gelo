@@ -148,14 +148,12 @@ const app = document.getElementById('app');
 try { admin.logado = sessionStorage.getItem('bella-adm') === '1'; } catch (e) {}
 
 /* ===== Utilidades ===== */
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const brl = n => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 2 }).replace(',00', '');
+const { esc, urlOk, fotoOk, opcoes } = window.GeloUtils;
+const brl = n => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 2 }).replace(/,00$/, '');
 const temPreco = p => typeof p.preco === 'number' && isFinite(p.preco) && p.preco >= 0;
 const precoTxt = p => temPreco(p) ? brl(p.preco) : 'Consulte';
-const wa = t => `https://wa.me/${esc(cfg.whatsapp)}?text=${encodeURIComponent(t)}`;
-const urlOk = u => /^https?:\/\//i.test(u);
+const wa = t => `https://wa.me/${encodeURIComponent(soDigitos(cfg.whatsapp))}?text=${encodeURIComponent(t)}`;
 const corOk = c => /^#[0-9a-fA-F]{6}$/.test(c) ? c : '#D9B8A3';
-const fotoOk = f => typeof f === 'string' && f.startsWith('data:image/') ? f : '';
 const DEF_SLOT = { hero: 'hero', quiz: 'quiz', bn2: 'bn2', bn3: 'bn3', bn4: 'bn4' };
 const fotoSlot = k => fotoOk(fotosMap[k]) || (k === 'hero' && fotoOk(cfg.heroFoto)) || IMG[DEF_SLOT[k]] || '';
 const fotoLink = id => fotoOk(fotosMap['link-' + id]);
@@ -182,7 +180,7 @@ const LOGO = `<img class="logo-img" src="${IMG.logo}" alt="Vitória Gelo" width=
 
 function arte(p) {
   const f = fotoOk(p.foto);
-  if (f) return `<img src="${f}" alt="${esc(p.nome)}" loading="lazy">`;
+  if (f) return `<img src="${esc(f)}" alt="${esc(p.nome)}" loading="lazy" decoding="async">`;
   const c = corOk(p.cor);
   const nome = esc(String(p.nome || '').replace(/^gelo\s+(saborizado\s+)?(de\s+|sabor\s+)?/i, '').slice(0, 14));
   return `<svg viewBox="0 0 100 120" role="img" aria-label="${esc(p.nome)}">
@@ -481,13 +479,13 @@ const cf = () => admin.cf || (admin.cf = { msgs: [], foto: null, fotoIA: '', fot
 function cfBolhas() {
   const s = cf();
   return s.msgs.map((m, i) => {
-    if (m.de === 'eu') return `<div class="bolha eu">${m.foto ? `<img src="${m.foto}" alt="Foto enviada">` : ''}${m.audio ? `<audio controls src="${m.audio}"></audio>` : ''}${m.texto ? `<div>${esc(m.texto)}</div>` : ''}</div>`;
+    if (m.de === 'eu') return `<div class="bolha eu">${m.foto ? `<img src="${esc(m.foto)}" alt="Foto enviada">` : ''}${m.audio ? `<audio controls src="${esc(m.audio)}"></audio>` : ''}${m.texto ? `<div>${esc(m.texto)}</div>` : ''}</div>`;
     if (m.tipo === 'proposta') {
       const p = m.prod, n = (o, k) => o[k] || '';
       const st = m.estado;
       return `<div class="bolha bot larga prop">
         <b>${st === 'salvo' ? 'Produto cadastrado' : st === 'descartado' ? 'Descartado' : 'Entendi assim. Está certo?'}</b>
-        <img src="${m.foto}" alt="Foto do produto" style="margin-top:8px">
+        <img src="${esc(m.foto)}" alt="Foto do produto" style="margin-top:8px">
         <dl>
           <dt>Nome</dt><dd>${esc(p.nome)}</dd>
           <dt>Preço</dt><dd>${p.preco === null ? 'Consulte (sem preço)' : 'R$ ' + String(p.preco.toFixed(2)).replace('.', ',')}</dd>
@@ -522,12 +520,12 @@ function listaCadastro() {
     <div class="compositor">
       <div class="linha">
         <label class="btn small filebtn">${s.foto ? 'Trocar foto' : 'Escolher foto'}<input class="sr" type="file" accept="image/*" id="cf-foto"></label>
-        ${s.fotoUrl ? `<img class="cf-mini" src="${s.fotoUrl}" alt="Foto escolhida">` : '<span class="note" style="margin:0">Nenhuma foto</span>'}
+        ${s.fotoUrl ? `<img class="cf-mini" src="${esc(s.fotoUrl)}" alt="Foto escolhida">` : '<span class="note" style="margin:0">Nenhuma foto</span>'}
       </div>
       <div class="linha">
         ${s.gravando
           ? `<button class="btn small" type="button" data-cf-parar>Parar gravação</button><span class="gravando" id="cf-tempo">Gravando… ${s.seg}s</span>`
-          : `<button class="btn small ghost" type="button" data-cf-gravar>${s.audio ? 'Gravar de novo' : 'Gravar áudio'}</button>${s.audio ? `<audio controls src="${s.audioUrl}" style="max-width:220px;height:36px"></audio>` : ''}`}
+          : `<button class="btn small ghost" type="button" data-cf-gravar>${s.audio ? 'Gravar de novo' : 'Gravar áudio'}</button>${s.audio ? `<audio controls src="${esc(s.audioUrl)}" style="max-width:220px;height:36px"></audio>` : ''}`}
       </div>
       <div class="field"><label for="cf-texto">Ou escreva as informações (opcional)</label>
         <textarea id="cf-texto" maxlength="1000" placeholder="Ex.: Vestido midi floral, tamanhos P ao G, R$ 129,90">${esc(s.texto)}</textarea></div>
@@ -859,8 +857,8 @@ function telaCarregando() { setView('<p class="empty">Carregando…</p>', true);
 
 function banner({ href, ext, t, s, b, img, pos, wa: ehWa, extra }) {
   const alvo = ext ? ' target="_blank" rel="noopener"' : '';
-  const estilo = img ? ` style="--img:url('${img}');--pos:${pos || 'center 15%'}"` : '';
-  return `<a class="bn mini${img ? '' : ' plain'}" href="${href}"${alvo}${extra || ''}${estilo}>
+  const estilo = img ? ` style="--img:url('${esc(img)}');--pos:${pos || 'center 15%'}"` : '';
+  return `<a class="bn mini${img ? '' : ' plain'}" href="${esc(href)}"${alvo}${extra || ''}${estilo}>
     <span class="bn-in"><span class="bn-t">${esc(t)}</span>${s ? `<span class="bn-s">${esc(s)}</span>` : ''}<span class="pill${ehWa ? ' wa' : ''}">${esc(b)}</span></span>
   </a>`;
 }
@@ -888,7 +886,7 @@ function blocoInfo() {
 }
 const ICO_BRILHO = svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>');
 function cardQuiz() {
-  return `<a class="quiz-card" href="#quiz" style="--img:url('${fotoSlot('quiz')}')" aria-label="Fazer o quiz do gelo">
+  return `<a class="quiz-card" href="#quiz" style="--img:url('${esc(fotoSlot('quiz'))}')" aria-label="Fazer o quiz do gelo">
     <span class="quiz-in">
       <span class="quiz-tag">${ICO_BRILHO} Quiz do gelo</span>
       <span class="quiz-t">Qual gelo é a <em>sua cara</em>?</span>
@@ -904,7 +902,7 @@ function telaInicio(keep) {
   setView(`
     <header class="hero">
       ${botaoAdm('over')}
-      <div class="hero-img" style="background-image:url('${capa}')" role="img" aria-label="Gelos saborizados da ${esc(cfg.marca)}"></div>
+      <div class="hero-img" style="background-image:url('${esc(capa)}')" role="img" aria-label="Gelos saborizados da ${esc(cfg.marca)}"></div>
       <div class="brand">
         ${LOGO}
         <h1 class="sr" data-foco>${esc(cfg.marca)}</h1>
@@ -917,7 +915,7 @@ function telaInicio(keep) {
       ${banner({ href: '#catalogo', t: T('home_prod_t'), s: T('home_prod_s'), b: T('home_prod_b'), img: fotoSlot('bn2'), pos: 'center' })}
       ${banner({ href: '#parceiro', t: T('home_par_t'), s: T('home_par_s'), b: T('home_par_b'), img: fotoSlot('bn4'), pos: 'center' })}
       ${banner({ href: wa(mensagem('wa_geral')), ext: true, t: T('home_wa_t'), s: cfg.whatsappExibir, b: T('home_wa_b'), img: fotoSlot('bn3'), pos: 'center', wa: true })}
-      ${(cfg.links || []).filter(l => urlOk(l.url)).map(l => banner({ href: esc(l.url), ext: true, t: l.titulo, s: l.sub, b: 'Acessar', img: fotoLink(l.id) || '', pos: 'center' })).join('')}
+      ${(cfg.links || []).filter(l => urlOk(l.url)).map(l => banner({ href: l.url, ext: true, t: l.titulo, s: l.sub, b: 'Acessar', img: fotoLink(l.id) || '', pos: 'center' })).join('')}
     </nav>
     ${blocoInfo()}
     <p class="foot">Modelo de demonstração · produtos e horário de exemplo</p>
@@ -995,7 +993,7 @@ app.addEventListener('submit', e => {
       <p class="res-text" style="margin-top:8px">Abrimos o WhatsApp com a sua mensagem. É só tocar em <b>Enviar</b> lá. Se ele não abriu, use o botão abaixo.</p>
     </div>
     <div class="btns">
-      <a class="btn" href="${url}" target="_blank" rel="noopener">${ICO.zap} Abrir o WhatsApp</a>
+      <a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${ICO.zap} Abrir o WhatsApp</a>
       <a class="btn plain" href="#inicio">Voltar ao início</a>
     </div>
   `);
@@ -1072,7 +1070,7 @@ function telaCatalogo(keep) {
     <h2 class="cat-h" data-foco>${esc(T('prod_titulo'))}</h2>
     ${r ? '' : `<div class="banner"><span>Quer ver os gelos ordenados para você?</span><a href="#quiz">Fazer o quiz</a></div>`}
     ${abas.length > 1 ? `<div class="filters" role="tablist" aria-label="Filtrar produtos">
-      ${abas.map(([k, t]) => `<button class="f${state.filtro === k ? ' on' : ''}" type="button" role="tab" aria-selected="${state.filtro === k}" data-filtro="${k}">${t}</button>`).join('')}
+      ${abas.map(([k, t]) => `<button class="f${state.filtro === k ? ' on' : ''}" type="button" role="tab" aria-selected="${state.filtro === k}" data-filtro="${esc(k)}">${esc(t)}</button>`).join('')}
     </div>` : ''}
     ${lista.length ? `<div class="grid">
       ${lista.map(({ p, pct }) => `
@@ -1095,8 +1093,6 @@ function telaCatalogo(keep) {
 }
 
 /* ===== Administração ===== */
-const opcoes = (obj, atual) => Object.entries(obj).map(([k, t]) => `<option value="${k}"${k === atual ? ' selected' : ''}>${t}</option>`).join('');
-
 function telaAdm(keep) {
   if (!admin.logado) return telaLogin();
   const cab = `
@@ -1143,7 +1139,7 @@ function listaProdutos() {
         <div class="arow">
           <div class="athumb" style="--c:${corOk(p.cor)}">${arte(p)}</div>
           <div class="arow-b">
-            <div><div class="arow-n">${esc(p.nome)}</div><div class="arow-m">${tipos()[p.tipo] || ''} · ${temPreco(p) ? brl(p.preco) : 'Sem preço (mostra "Consulte")'}</div></div>
+            <div><div class="arow-n">${esc(p.nome)}</div><div class="arow-m">${esc(tipos()[p.tipo] || '')} · ${temPreco(p) ? brl(p.preco) : 'Sem preço (mostra "Consulte")'}</div></div>
             <div class="arow-a">
               ${admin.confirmar === p.id
                 ? `<span class="msg">Excluir este produto?</span>
@@ -1168,7 +1164,7 @@ function formProduto() {
       <div class="field">
         <span class="lbl">Foto</span>
         <div class="foto-row">
-          <div class="foto-prev" id="foto-prev">${foto ? `<img src="${foto}" alt="Foto do produto">` : 'Sem foto'}</div>
+          <div class="foto-prev" id="foto-prev">${foto ? `<img src="${esc(foto)}" alt="Foto do produto">` : 'Sem foto'}</div>
           <div class="field">
             <input type="file" id="f-foto" accept="image/*">
             <small>Proporção 4:5 (vertical), tamanho sugerido 800 × 1000 px. Se for outra proporção, o site corta no centro. Sem foto, aparece o desenho do saco de gelo.</small>
@@ -1217,7 +1213,7 @@ function listaFotos() {
         <div class="slot-h">${s.t}</div>
         <div class="slot-meta"><span><b>Onde aparece:</b> ${s.onde}</span><span><b>Tamanho sugerido:</b> ${s.px}</span></div>
         <span class="badge-prop">Proporção ${s.prop}</span>
-        <div class="slot-prev" style="--ar:${s.ar};--w:${s.w}"><img src="${fotoSlot(s.k)}" alt="${esc(s.t)}"></div>
+        <div class="slot-prev" style="--ar:${s.ar};--w:${s.w}"><img src="${esc(fotoSlot(s.k))}" alt="${esc(s.t)}"></div>
         ${botaoFoto('slot', s.k, !!fotosMap[s.k] || (s.k === 'hero' && !!fotoOk(cfg.heroFoto)))}
       </div>`).join('')).join('')}
     <h3 class="sec-t">Fotos dos produtos</h3>
@@ -1227,7 +1223,7 @@ function listaFotos() {
         <div class="arow">
           <div class="athumb">${arte(p)}</div>
           <div class="arow-b">
-            <div><div class="arow-n">${esc(p.nome)}</div><div class="arow-m">${tipos()[p.tipo] || ''} · proporção ${PROP_PROD.prop}</div></div>
+            <div><div class="arow-n">${esc(p.nome)}</div><div class="arow-m">${esc(tipos()[p.tipo] || '')} · proporção ${PROP_PROD.prop}</div></div>
             ${botaoFoto('prod', p.id, !!fotoOk(p.foto))}
           </div>
         </div>`).join('') || '<p class="empty">Nenhum produto cadastrado.</p>'}
@@ -1238,7 +1234,7 @@ function listaFotos() {
       <div class="box slot">
         <div class="slot-h">${esc(l.titulo)}</div>
         <span class="badge-prop">Proporção ${PROP_LINK.prop}</span>
-        <div class="slot-prev" style="--ar:${PROP_LINK.ar}">${fotoLink(l.id) ? `<img src="${fotoLink(l.id)}" alt="${esc(l.titulo)}">` : 'Sem foto: o card aparece simples'}</div>
+        <div class="slot-prev" style="--ar:${PROP_LINK.ar}">${fotoLink(l.id) ? `<img src="${esc(fotoLink(l.id))}" alt="${esc(l.titulo)}">` : 'Sem foto: o card aparece simples'}</div>
         ${botaoFoto('link', l.id, !!fotoLink(l.id), fotoLink(l.id) ? 'Trocar foto' : 'Adicionar foto')}
       </div>`).join('')}` : '<p class="empty">Nenhum link extra cadastrado. Cadastre na aba Links e escolha a foto do card.</p>'}
   `;
@@ -1281,7 +1277,7 @@ function formLink() {
       <div class="field">
         <span class="lbl">Foto do card (opcional)</span>
         <span class="badge-prop">Proporção ${PROP_LINK.prop}</span>
-        <div class="slot-prev" id="link-prev" style="--ar:${PROP_LINK.ar}">${linkFotoAtual() ? `<img src="${linkFotoAtual()}" alt="Foto do card">` : 'Sem foto'}</div>
+        <div class="slot-prev" id="link-prev" style="--ar:${PROP_LINK.ar}">${linkFotoAtual() ? `<img src="${esc(linkFotoAtual())}" alt="Foto do card">` : 'Sem foto'}</div>
         <small>Tamanho sugerido: ${PROP_LINK.px}. O título e o botão ficam no lado direito do card, então deixe o assunto da foto no lado esquerdo. Sem foto, o card aparece em marrom escuro.</small>
         <div class="slot-a">
           <label class="btn small filebtn">Escolher foto<input class="sr" type="file" id="l-foto" accept="image/*"></label>
@@ -1486,11 +1482,11 @@ app.addEventListener('change', async e => {
     if (id === 'l-foto') {
       admin.linkFoto = await reduzirFoto(file, 900, 80000, 3);
       const prev = document.getElementById('link-prev');
-      if (prev) prev.innerHTML = `<img src="${admin.linkFoto}" alt="Foto do card">`;
+      if (prev) prev.innerHTML = `<img src="${esc(admin.linkFoto)}" alt="Foto do card">`;
     } else {
       admin.foto = await reduzirFoto(file, 800, 150000, 0.8);
       const prev = document.getElementById('foto-prev');
-      if (prev) prev.innerHTML = `<img src="${admin.foto}" alt="Foto do produto">`;
+      if (prev) prev.innerHTML = `<img src="${esc(admin.foto)}" alt="Foto do produto">`;
     }
   } catch (x) { aviso('Não foi possível ler essa imagem. Tente outra foto.', true); }
 });

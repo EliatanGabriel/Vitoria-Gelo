@@ -1,0 +1,14 @@
+{
+  "name": "vitoria-gelo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Site e administração da Vitória Gelo",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check js/script.js && node --check js/supabase-db.js && node --check js/supabase-config.js && node --check js/utils.js && npm test",
+    "format": "npx prettier --write index.html css js tests README.md supabase vercel.json package.json",
+    "lint": "npx eslint js tests",
+    "build": "npm run check",
+    "check:secrets": "node scripts/check-secrets.js"
+  }
+}
