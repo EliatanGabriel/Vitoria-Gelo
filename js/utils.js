@@ -50,13 +50,28 @@
     return '';
   }
 
+  function parsePreco(value) {
+    let raw = String(value || '').trim();
+    if (!raw) return { ok: true, value: null };
+    raw = raw.replace(/\s/g, '');
+    if (raw.includes(',') && raw.includes('.')) {
+      if (raw.lastIndexOf(',') > raw.lastIndexOf('.')) raw = raw.replace(/\./g, '').replace(/,/g, '.');
+      else raw = raw.replace(/,/g, '');
+    } else if (raw.includes(',')) raw = raw.replace(/,/g, '.');
+    else if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) raw = raw.replace(/\./g, '');
+    if (!/^\d+(?:\.\d+)?$/.test(raw)) return { ok: false, value: null };
+    const numero = Number(raw);
+    if (!isFinite(numero) || numero < 0) return { ok: false, value: null };
+    return { ok: true, value: Math.round((numero + Number.EPSILON) * 100) / 100 };
+  }
+
   function opcoes(obj, atual) {
     return Object.entries(obj || {}).map(([key, title]) =>
       `<option value="${esc(key)}"${key === atual ? ' selected' : ''}>${esc(title)}</option>`
     ).join('');
   }
 
-  const api = { esc, urlOk, fotoOk, opcoes };
+  const api = { esc, urlOk, fotoOk, opcoes, parsePreco };
   root.GeloUtils = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { esc, urlOk, fotoOk, opcoes } = require('../js/utils.js');
+const { esc, urlOk, fotoOk, opcoes, parsePreco } = require('../js/utils.js');
 
 test('esc escapes HTML text and attributes', () => {
   assert.equal(
@@ -37,6 +37,19 @@ test('fotoOk accepts real base64 image formats, safe URLs and local assets only'
   assert.equal(fotoOk('https://example.com/photo.jpg?x=1&y=2'), 'https://example.com/photo.jpg?x=1&y=2');
   assert.equal(fotoOk('assets/logo.webp'), 'assets/logo.webp');
   assert.equal(fotoOk('assets/../secret'), '');
+});
+
+test('parsePreco accepts Brazilian/US formats, empty values and two-decimal prices; rejects invalid or negative values', () => {
+  assert.deepEqual(parsePreco(''), { ok: true, value: null });
+  assert.deepEqual(parsePreco('12,90'), { ok: true, value: 12.9 });
+  assert.deepEqual(parsePreco('12.90'), { ok: true, value: 12.9 });
+  assert.deepEqual(parsePreco('1.234,56'), { ok: true, value: 1234.56 });
+  assert.deepEqual(parsePreco('1,234.56'), { ok: true, value: 1234.56 });
+  assert.deepEqual(parsePreco('1.234'), { ok: true, value: 1234 });
+  assert.deepEqual(parsePreco('12,34'), { ok: true, value: 12.34 });
+  assert.deepEqual(parsePreco('-1'), { ok: false, value: null });
+  assert.deepEqual(parsePreco('abc'), { ok: false, value: null });
+  assert.deepEqual(parsePreco('1.2.3'), { ok: false, value: null });
 });
 
 test('fotoOk rejects script URLs, SVG data, invalid base64 and CSS/attribute breakouts', () => {

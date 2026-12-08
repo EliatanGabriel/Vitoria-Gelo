@@ -151,7 +151,22 @@ const app = document.getElementById('app');
 try { admin.logado = sessionStorage.getItem('bella-adm') === '1'; } catch (e) {}
 
 /* ===== Utilidades ===== */
-const { esc, urlOk, fotoOk, opcoes } = window.GeloUtils;
+const { esc, urlOk, fotoOk, opcoes, parsePreco } = window.GeloUtils;
+
+function mostrarErroFormulario(erro, mensagem, id) {
+  erro.textContent = mensagem;
+  erro.hidden = false;
+  const campo = id ? document.getElementById(id) : null;
+  if (campo) {
+    campo.setAttribute('aria-invalid', 'true');
+    if (erro.id) {
+      const descritos = (campo.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+      if (!descritos.includes(erro.id)) { descritos.push(erro.id); campo.setAttribute('aria-describedby', descritos.join(' ')); }
+    }
+    campo.focus();
+  }
+  return false;
+}
 const brl = n => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 2 }).replace(/,00$/, '');
 const temPreco = p => typeof p.preco === 'number' && isFinite(p.preco) && p.preco >= 0;
 const precoTxt = p => temPreco(p) ? brl(p.preco) : 'Consulte';
@@ -179,11 +194,11 @@ const ICO = {
   zap: svg('<path d="M20 11.5a8 8 0 0 1-11.9 7L4 20l1.5-4A8 8 0 1 1 20 11.5z"/>'),
   cadeado: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')
 };
-const LOGO = `<img class="logo-img" src="${IMG.logo}" alt="Vitória Gelo" width="300" height="247">`;
+const LOGO = `<img class="logo-img" src="${IMG.logo}" alt="" width="300" height="247">`;
 
 function arte(p) {
   const f = fotoOk(p.foto);
-  if (f) return `<img src="${esc(f)}" alt="${esc(p.nome)}" loading="lazy" decoding="async">`;
+  if (f) return `<img src="${esc(f)}" alt="${esc(p.alt || p.nome)}" loading="lazy" decoding="async">`;
   const c = corOk(p.cor);
   const nome = esc(String(p.nome || '').replace(/^gelo\s+(saborizado\s+)?(de\s+|sabor\s+)?/i, '').slice(0, 14));
   return `<svg viewBox="0 0 100 120" role="img" aria-label="${esc(p.nome)}">
@@ -546,10 +561,10 @@ function listaCategorias() {
   return `
     <p class="note">As categorias aparecem no cadastro dos produtos e como filtros na página Produtos (o filtro só aparece quando há mais de uma categoria com produtos).</p>
     <form class="box" id="form-cats" autocomplete="off">
-      ${cats().map(c => `<div class="field"><label for="cat-${c.id}">Categoria</label>
-        <div class="linha"><input type="text" id="cat-${c.id}" data-cat="${esc(c.id)}" maxlength="40" value="${esc(c.nome)}"><button class="btn small plain" type="button" data-cat-del="${esc(c.id)}">Remover</button></div>
+      ${cats().map((c, i) => `<div class="field"><label for="cat-${i}">Categoria</label>
+        <div class="linha"><input type="text" id="cat-${i}" data-cat="${esc(c.id)}" maxlength="40" value="${esc(c.nome)}" aria-describedby="cat-erro" aria-invalid="false"><button class="btn small plain" type="button" data-cat-del="${esc(c.id)}">Remover</button></div>
         <small>${n(c.id)} produto(s) nesta categoria</small></div>`).join('')}
-      <div class="field"><label for="cat-nova">Nova categoria</label><input type="text" id="cat-nova" maxlength="40" placeholder="Ex.: Gelo em escama"></div>
+      <div class="field"><label for="cat-nova">Nova categoria</label><input type="text" id="cat-nova" maxlength="40" placeholder="Ex.: Gelo em escama" aria-describedby="cat-erro" aria-invalid="false"></div>
       <p class="msg erro" id="cat-erro" role="alert" hidden></p>
       <button class="btn" type="submit">Salvar categorias</button>
     </form>`;
@@ -563,7 +578,7 @@ function listaQuiz() {
       <h3 class="sec-t">Perguntas e respostas</h3>
       ${PERGUNTAS_BASE.map((q, i) => { const o = (cfg.quiz || {})[q.chave] || {}; return `<div class="group"><div class="group-t">Pergunta ${i + 1}</div>
         <div class="field"><label for="q-${q.chave}">Pergunta</label><input type="text" id="q-${q.chave}" data-qt="${q.chave}" maxlength="120" value="${esc(o.titulo || q.titulo)}"></div>
-        ${q.opcoes.map(x => { const y = (o.opcoes || {})[x.v] || {}; return `<div class="two"><div class="field"><label>Resposta</label><input type="text" data-qo="${q.chave}|${x.v}|t" maxlength="80" value="${esc(y.t || x.t)}"></div><div class="field"><label>Legenda</label><input type="text" data-qo="${q.chave}|${x.v}|s" maxlength="100" value="${esc(typeof y.s === 'string' ? y.s : x.s)}"></div></div>`; }).join('')}</div>`; }).join('')}
+        ${q.opcoes.map(x => { const y = (o.opcoes || {})[x.v] || {}; const idT = `qo-${q.chave}-${x.v}-t`, idS = `qo-${q.chave}-${x.v}-s`; return `<div class="two"><div class="field"><label for="${idT}">Resposta</label><input type="text" id="${idT}" data-qo="${q.chave}|${x.v}|t" maxlength="80" value="${esc(y.t || x.t)}"></div><div class="field"><label for="${idS}">Legenda</label><input type="text" id="${idS}" data-qo="${q.chave}|${x.v}|s" maxlength="100" value="${esc(typeof y.s === 'string' ? y.s : x.s)}"></div></div>`; }).join('')}</div>`; }).join('')}
       <button class="btn" type="submit">Salvar quiz</button>
       <button class="btn plain" type="button" data-reset="quiz">Voltar aos textos originais</button>
     </form>`;
@@ -595,10 +610,13 @@ app.addEventListener('submit', e => {
   e.preventDefault();
   if (id === 'form-cats') {
     const erro = document.getElementById('cat-erro'); erro.hidden = true;
-    const lista = [...document.querySelectorAll('[data-cat]')].map(el => ({ id: el.dataset.cat, nome: el.value.trim() }));
-    if (lista.some(c => !c.nome)) { erro.textContent = 'Nenhuma categoria pode ficar sem nome.'; erro.hidden = false; return; }
+    const elementos = [...document.querySelectorAll('[data-cat]')];
+    const lista = elementos.map(el => ({ id: el.dataset.cat, nome: el.value.trim() }));
+    e.target.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute('aria-invalid'));
+    const semNome = elementos.find(el => !el.value.trim());
+    if (semNome) return mostrarErroFormulario(erro, 'Nenhuma categoria pode ficar sem nome.', semNome.id);
     const nova = (document.getElementById('cat-nova').value || '').trim();
-    if (nova) { if (lista.length >= 12) { erro.textContent = 'O limite é de 12 categorias.'; erro.hidden = false; return; } lista.push({ id: slugCat(nova, lista.map(c => c.id)), nome: nova }); }
+    if (nova) { if (lista.length >= 12) return mostrarErroFormulario(erro, 'O limite é de 12 categorias.', 'cat-nova'); lista.push({ id: slugCat(nova, lista.map(c => c.id)), nome: nova }); }
     salvarCfgAdm({ categorias: lista }, 'Categorias salvas.');
   } else if (id === 'form-quiz') {
     const q = {};
@@ -690,6 +708,12 @@ const lumC = h => { const c = h2r(h).map(v => { v /= 255; return v <= .03928 ? v
 const contrasteC = (a, b) => { const x = lumC(a), y = lumC(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
 const rgbTxt = h => h2r(h).join(', ');
 
+function accentInkColor(accent) {
+  const black = contrasteC(accent, '#1A1A1A');
+  const white = contrasteC(accent, '#FFFFFF');
+  return black >= white ? '#1A1A1A' : '#FFFFFF';
+}
+
 function temaNormal(x) {
   const b = TEMAS[0].t, o = { ...b };
   if (x && typeof x === 'object') {
@@ -733,11 +757,12 @@ function aplicarTema() {
     } else {
       const t = temaNormal(bruto);
       const claroAcc = lumC(t.accent) > .5;
+      const accentInk = accentInkColor(t.accent);
       const deep = lumC(t.deep) > .4 ? mixC(t.deep, '#000000', .55) : t.deep;
       const acc2 = claroAcc ? mixC(t.accent, '#000000', .18) : mixC(t.accent, '#FFFFFF', .28);
       const set = {
         '--bg': t.bg, '--bg2': t.bg2, '--surface': t.surface, '--ink': t.ink, '--titulo': t.titulo, '--muted': t.muted,
-        '--accent': t.accent, '--accent-ink': claroAcc ? '#1A1A1A' : '#FFFFFF', '--accent2': acc2,
+        '--accent': t.accent, '--accent-ink': accentInk, '--accent2': acc2,
         '--accent-claro': claroAcc ? t.accent : mixC(t.accent, '#FFFFFF', .45), '--accent-escuro': mixC(t.accent, '#000000', .35),
         '--deep': deep, '--deep2': mixC(deep, t.accent, .25), '--on-deep': '#FFFFFF',
         '--line': mixC(t.ink, t.bg, .86), '--soft': mixC(t.accent, t.surface, .88),
@@ -768,6 +793,8 @@ function avisoContraste() {
   if (contrasteC(t.ink, t.bg) < 4.5 || contrasteC(t.ink, t.surface) < 4.5) m.push('o texto está com pouco contraste em relação ao fundo');
   if (contrasteC(t.titulo, t.bg) < 3 || contrasteC(t.titulo, t.surface) < 3) m.push('os títulos estão com pouco contraste');
   if (contrasteC(t.muted, t.bg) < 3 || contrasteC(t.muted, t.surface) < 3) m.push('o texto secundário está com pouco contraste');
+  if (contrasteC(t.accent, accentInkColor(t.accent)) < 4.5) m.push('os botões de destaque estão com pouco contraste');
+  if (contrasteC(t.accent, t.bg) < 3 || contrasteC(t.accent, t.surface) < 3) m.push('o destaque está com pouco contraste em relação ao fundo');
   return m.length ? 'Atenção: ' + m.join(', ') + '. Pode ficar difícil de ler.' : '';
 }
 function listaIdentidade() {
@@ -1006,13 +1033,13 @@ function telaParceiro() {
       <p class="res-text" style="margin-top:8px">${esc(T('par_texto'))}</p>
     </div>
     <form class="box" id="form-parceiro" autocomplete="on" novalidate>
-      <div class="field"><label for="p-nome">Nome completo</label><input type="text" id="p-nome" maxlength="80" autocomplete="name" required></div>
-      <div class="field"><label for="p-tel">Telefone para contato (com DDD)</label><input type="tel" id="p-tel" inputmode="tel" maxlength="15" autocomplete="tel-national" placeholder="(00) 00000-0000" required></div>
-      <div class="field"><label for="p-empresa">Nome da empresa</label><input type="text" id="p-empresa" maxlength="80" autocomplete="organization" required></div>
-      <div class="field"><label for="p-seg">Segmento em que a empresa atua</label><input type="text" id="p-seg" maxlength="60" list="p-segs" placeholder="Ex.: Bar, restaurante, distribuidora" required>
+      <div class="field"><label for="p-nome">Nome completo</label><input type="text" id="p-nome" aria-describedby="p-erro" maxlength="80" autocomplete="name" required></div>
+      <div class="field"><label for="p-tel">Telefone para contato (com DDD)</label><input type="tel" id="p-tel" aria-describedby="p-erro" inputmode="tel" maxlength="15" autocomplete="tel-national" placeholder="(00) 00000-0000" required></div>
+      <div class="field"><label for="p-empresa">Nome da empresa</label><input type="text" id="p-empresa" aria-describedby="p-erro" maxlength="80" autocomplete="organization" required></div>
+      <div class="field"><label for="p-seg">Segmento em que a empresa atua</label><input type="text" id="p-seg" aria-describedby="p-erro" maxlength="60" list="p-segs" placeholder="Ex.: Bar, restaurante, distribuidora" required>
         <datalist id="p-segs">${SEGMENTOS.map(s => `<option value="${s}">`).join('')}</datalist></div>
-      <div class="field"><label for="p-tempo">Tempo de mercado</label><select id="p-tempo" required><option value="">Selecione</option>${TEMPOS.map(s => `<option>${s}</option>`).join('')}</select></div>
-      <div class="field"><label for="p-cnpj">CNPJ</label><input type="text" id="p-cnpj" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" required></div>
+      <div class="field"><label for="p-tempo">Tempo de mercado</label><select id="p-tempo" aria-describedby="p-erro" required><option value="">Selecione</option>${TEMPOS.map(s => `<option>${s}</option>`).join('')}</select></div>
+      <div class="field"><label for="p-cnpj">CNPJ</label><input type="text" id="p-cnpj" aria-describedby="p-erro" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" required></div>
       <p class="msg erro" id="p-erro" role="alert" hidden></p>
       <button class="btn" type="submit">Finalizar cadastro ${ICO.setaCta}</button>
     </form>
@@ -1025,6 +1052,7 @@ function parceiroZap(d) {
 app.addEventListener('input', e => {
   if (e.target.id === 'p-tel') e.target.value = mascTel(e.target.value);
   if (e.target.id === 'p-cnpj') e.target.value = mascCnpj(e.target.value);
+  if (e.target.getAttribute && e.target.getAttribute('aria-invalid') === 'true') e.target.removeAttribute('aria-invalid');
 });
 app.addEventListener('submit', e => {
   if (e.target.id !== 'form-parceiro') return;
@@ -1032,7 +1060,9 @@ app.addEventListener('submit', e => {
   const v = k => (document.getElementById(k).value || '').trim();
   const d = { nome: v('p-nome'), tel: v('p-tel'), empresa: v('p-empresa'), seg: v('p-seg'), tempo: v('p-tempo'), cnpj: v('p-cnpj') };
   const erro = document.getElementById('p-erro');
-  const falha = (m, id) => { erro.textContent = m; erro.hidden = false; const el = document.getElementById(id); if (el) el.focus(); };
+  erro.hidden = true;
+  e.target.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute('aria-invalid'));
+  const falha = (m, id) => mostrarErroFormulario(erro, m, id);
   if (d.nome.split(/\s+/).filter(Boolean).length < 2) return falha('Digite o nome completo.', 'p-nome');
   const dt = soDigitos(d.tel);
   if (dt.length < 10) return falha('Digite o telefone com DDD, por exemplo (99) 99999-9999.', 'p-tel');
@@ -1160,9 +1190,9 @@ function telaAdm(keep) {
   if (admin.edit && admin.edit.tipo === 'produto') return setView(cab + formProduto(), keep);
   if (admin.edit && admin.edit.tipo === 'link') return setView(cab + formLink(), keep);
   const abas = [['produtos', 'Produtos'], ['categorias', 'Categorias'], ['fotos', 'Fotos'], ['identidade', 'Identidade visual'], ['quiz', 'Quiz'], ['textos', 'Textos'], ['msgs', 'Mensagens'], ['links', 'Links'], ['sobre', 'Horários'], ['ajustes', 'Ajustes']];
-  const tabs = `<div class="filters" role="tablist" aria-label="Seções">${abas.map(([k, t]) => `<button class="f${admin.aba === k ? ' on' : ''}" type="button" role="tab" aria-selected="${admin.aba === k}" data-aba="${k}">${t}</button>`).join('')}</div>`;
+  const tabs = `<div class="filters" role="tablist" aria-label="Seções">${abas.map(([k, t]) => `<button class="f${admin.aba === k ? ' on' : ''}" type="button" role="tab" id="tab-${k}" aria-controls="painel-${k}" aria-selected="${admin.aba === k}" tabindex="${admin.aba === k ? '0' : '-1'}" data-aba="${k}">${t}</button>`).join('')}</div>`;
   const corpo = admin.aba === 'produtos' ? listaProdutos() : admin.aba === 'fotos' ? listaFotos() : admin.aba === 'identidade' ? listaIdentidade() : admin.aba === 'categorias' ? listaCategorias() : admin.aba === 'quiz' ? listaQuiz() : admin.aba === 'textos' ? listaTextos() : admin.aba === 'msgs' ? listaMsgs() : admin.aba === 'links' ? listaLinks() : admin.aba === 'sobre' ? formSobre() : formAjustes();
-  setView(cab + tabs + corpo, keep);
+  setView(cab + tabs + `<section id="painel-${admin.aba}" role="tabpanel" aria-labelledby="tab-${admin.aba}">${corpo}</section>`, keep);
   const on = document.querySelector('[data-aba].on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 
@@ -1175,11 +1205,11 @@ function telaLogin() {
     <form class="box" id="form-login" autocomplete="off">
       ${supabaseLogin ? `<div class="field">
         <label for="adm-email">E-mail</label>
-        <input type="email" id="adm-email" value="${esc(window.SUPABASE_ADMIN_EMAIL || '')}" autocomplete="username" required>
+        <input type="email" id="adm-email" value="${esc(window.SUPABASE_ADMIN_EMAIL || '')}" autocomplete="username" required aria-describedby="login-erro" aria-invalid="false">
       </div>` : ''}
       <div class="field">
         <label for="adm-senha">Senha</label>
-        <input type="password" id="adm-senha" autocomplete="current-password" required>
+        <input type="password" id="adm-senha" autocomplete="current-password" required aria-describedby="login-erro" aria-invalid="false">
       </div>
       <p class="msg erro" id="login-erro" role="alert" hidden>${supabaseLogin ? 'E-mail ou senha incorretos.' : 'Senha incorreta. Tente de novo.'}</p>
       <button class="btn" type="submit">Entrar</button>
@@ -1218,7 +1248,7 @@ function formProduto() {
     <h3 class="sec-t">${p ? 'Editar produto' : 'Novo produto'}</h3>
     <form class="box" id="form-prod" autocomplete="off">
       <div class="field">
-        <span class="lbl">Foto</span>
+        <label for="f-foto" class="lbl">Foto</label>
         <div class="foto-row">
           <div class="foto-prev" id="foto-prev">${foto ? `<img src="${esc(foto)}" alt="Foto do produto">` : 'Sem foto'}</div>
           <div class="field">
@@ -1228,11 +1258,14 @@ function formProduto() {
           </div>
         </div>
       </div>
-      <div class="field"><label for="f-nome">Nome do produto</label><input type="text" id="f-nome" maxlength="80" value="${esc(v.nome)}" required></div>
+      <div class="field"><label for="f-nome">Nome do produto</label><input type="text" id="f-nome" maxlength="80" value="${esc(v.nome)}" required aria-describedby="f-nome-erro" aria-invalid="false"><p class="msg erro" id="f-nome-erro" role="alert" hidden></p></div>
       <div class="field"><label for="f-desc">Descrição (opcional)</label><textarea id="f-desc" maxlength="200">${esc(v.desc)}</textarea></div>
+      <div class="field"><label for="f-alt">Texto alternativo da foto (opcional)</label><input type="text" id="f-alt" maxlength="120" value="${esc(v.alt || '')}" placeholder="Se vazio, usa o nome do produto"><small>Descreva a imagem para pessoas que usam leitores de tela; não repita a descrição comercial.</small></div>
       <div class="field">
         <label for="f-preco">Preço em reais (opcional)</label>
-        <input type="number" id="f-preco" inputmode="decimal" min="0" step="0.01" value="${temPreco(v) ? v.preco : ''}" placeholder="Deixe vazio para mostrar &quot;Consulte&quot;">
+        <input type="text" id="f-preco" inputmode="decimal" value="${esc(temPreco(v) ? v.preco : '')}" placeholder="Deixe vazio para mostrar &quot;Consulte&quot;" aria-describedby="f-preco-ajuda f-preco-erro" aria-invalid="false">
+        <small id="f-preco-ajuda">Aceita vírgula ou ponto; por exemplo, 12,90 ou 1.234,56. Vazio mostra “Consulte”.</small>
+        <p class="msg erro" id="f-preco-erro" role="alert" hidden></p>
       </div>
       <div class="two">
         <div class="field"><label for="f-tipo">Categoria</label><select id="f-tipo">${opcoes(tipos(), v.tipo)}</select></div>
@@ -1330,7 +1363,7 @@ function formLink() {
     <form class="box" id="form-link" autocomplete="off">
       <div class="field"><label for="l-titulo">Título</label><input type="text" id="l-titulo" maxlength="60" value="${esc(v.titulo)}" placeholder="Ex.: Nosso TikTok" required></div>
       <div class="field"><label for="l-sub">Frase curta (opcional)</label><input type="text" id="l-sub" maxlength="70" value="${esc(v.sub)}" placeholder="Ex.: Veja os lançamentos"></div>
-      <div class="field"><label for="l-url">Endereço do link</label><input type="url" id="l-url" value="${esc(v.url)}" placeholder="https://" required></div>
+      <div class="field"><label for="l-url">Endereço do link</label><input type="url" id="l-url" value="${esc(v.url)}" placeholder="https://" required aria-describedby="link-erro" aria-invalid="false"></div>
       <div class="field">
         <span class="lbl">Foto do card (opcional)</span>
         <span class="badge-prop">Proporção ${PROP_LINK.prop}</span>
@@ -1341,7 +1374,7 @@ function formLink() {
           <button class="btn small plain" type="button" data-tirar-linkfoto>Remover foto</button>
         </div>
       </div>
-      <p class="msg erro" id="link-erro" role="alert" hidden>Digite um endereço válido, começando com https://</p>
+      <p class="msg erro" id="link-erro" role="alert" hidden>Digite um endereço válido, começando com https:// ou http://.</p>
       <button class="btn" type="submit">Salvar link</button>
       <button class="btn plain" type="button" data-cancelar>Cancelar</button>
     </form>`;
@@ -1367,13 +1400,13 @@ function formAjustes() {
   return `
     <p class="note">As fotos do site (capa, cards e produtos) são trocadas na aba <b>Fotos</b>.</p>
     <form class="box" id="form-ajustes" autocomplete="off">
-      <div class="field"><label for="a-marca">Nome da empresa</label><input type="text" id="a-marca" maxlength="40" value="${esc(cfg.marca)}" required></div>
+      <div class="field"><label for="a-marca">Nome da empresa</label><input type="text" id="a-marca" maxlength="40" value="${esc(cfg.marca)}" required aria-describedby="aj-erro" aria-invalid="false"></div>
       <div class="field"><label for="a-seg">Segmento</label><input type="text" id="a-seg" maxlength="40" value="${esc(cfg.segmento)}"></div>
       <div class="field"><label for="a-frase">Frase em destaque (letra cursiva)</label><input type="text" id="a-frase" maxlength="60" value="${esc(cfg.frase)}"></div>
       <div class="field"><label for="a-arroba">Instagram</label><input type="text" id="a-arroba" maxlength="40" value="${esc(cfg.arroba)}"></div>
       <div class="field">
         <label for="a-whats">WhatsApp com DDD</label>
-        <input type="text" id="a-whats" inputmode="tel" value="${esc(cfg.whatsappExibir)}" required>
+        <input type="text" id="a-whats" inputmode="tel" value="${esc(cfg.whatsappExibir)}" required aria-describedby="aj-erro" aria-invalid="false">
         <small>É para este número que vão todos os botões de WhatsApp.</small>
       </div>
       <div class="field">
@@ -1383,7 +1416,7 @@ function formAjustes() {
       </div>
       <div class="field">
         <label for="a-mapa">Link do Google Maps (opcional)</label>
-        <input type="url" id="a-mapa" value="${esc(cfg.mapaUrl)}" placeholder="https://maps.app.goo.gl/...">
+        <input type="url" id="a-mapa" value="${esc(cfg.mapaUrl)}" placeholder="https://maps.app.goo.gl/..." aria-describedby="aj-erro" aria-invalid="false">
         <small>Se preferir o ponto exato, cole aqui o link de "Compartilhar" do Google Maps. Se deixar vazio, o site usa o endereço acima.</small>
       </div>
       <p class="msg erro" id="aj-erro" role="alert" hidden></p>
@@ -1391,8 +1424,8 @@ function formAjustes() {
     </form>
     <form class="box" id="form-senha" autocomplete="off">
       <h3 class="sec-t">Trocar a senha</h3>
-      <div class="field"><label for="s-nova">Nova senha</label><input type="password" id="s-nova" autocomplete="new-password" minlength="6"><small>Pelo menos 6 caracteres.</small></div>
-      <div class="field"><label for="s-rep">Repita a nova senha</label><input type="password" id="s-rep" autocomplete="new-password"></div>
+      <div class="field"><label for="s-nova">Nova senha</label><input type="password" id="s-nova" autocomplete="new-password" minlength="6" aria-describedby="senha-erro" aria-invalid="false"><small>Pelo menos 6 caracteres.</small></div>
+      <div class="field"><label for="s-rep">Repita a nova senha</label><input type="password" id="s-rep" autocomplete="new-password" aria-describedby="senha-erro" aria-invalid="false"></div>
       <p class="msg erro" id="senha-erro" role="alert" hidden></p>
       <button class="btn ghost" type="submit">Trocar senha</button>
     </form>
@@ -1436,6 +1469,25 @@ function refrescar() {
 }
 
 /* ===== Eventos ===== */
+app.addEventListener('keydown', e => {
+  const tab = e.target.closest && e.target.closest('[data-aba][role="tab"]');
+  if (!tab) return;
+  const teclas = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+  if (!teclas.includes(e.key)) return;
+  const abas = [...app.querySelectorAll('[data-aba][role="tab"]')];
+  const atual = abas.indexOf(tab);
+  if (atual < 0 || !abas.length) return;
+  e.preventDefault();
+  let destino = atual;
+  if (e.key === 'ArrowLeft') destino = (atual - 1 + abas.length) % abas.length;
+  if (e.key === 'ArrowRight') destino = (atual + 1) % abas.length;
+  if (e.key === 'Home') destino = 0;
+  if (e.key === 'End') destino = abas.length - 1;
+  const k = abas[destino].dataset.aba;
+  admin.aba = k; admin.confirmar = null; telaAdm(true);
+  const foco = document.getElementById('tab-' + k); if (foco) foco.focus();
+});
+
 app.addEventListener('click', async e => {
   const t = e.target;
   if (t.closest('[data-recarregar]')) { location.reload(); return; }
@@ -1580,6 +1632,8 @@ app.addEventListener('submit', async e => {
 
   if (id === 'form-login') {
     const erro = document.getElementById('login-erro');
+    erro.hidden = true;
+    e.target.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute('aria-invalid'));
     const supabaseLogin = store.db && store.db.__supabase;
 
     if (supabaseLogin) {
@@ -1592,14 +1646,13 @@ app.addEventListener('submit', async e => {
         const appMetadata = user && user.app_metadata ? user.app_metadata : {};
         if (error || !user || appMetadata.role !== 'admin') {
           try { await store.db.__supabase.auth.signOut(); } catch (x) {}
-          erro.textContent = 'E-mail, senha ou permissão admin incorretos.';
-          erro.hidden = false;
+          mostrarErroFormulario(document.getElementById('login-erro') || erro, 'E-mail, senha ou permissão admin incorretos.', 'adm-senha');
           return;
         }
         admin.logado = true;
         try { sessionStorage.setItem('bella-adm', '1'); } catch (x) {}
         telaAdm();
-      } catch (x) { erro.textContent = 'Não foi possível verificar sua conta.'; erro.hidden = false; }
+      } catch (x) { mostrarErroFormulario(erro, 'Não foi possível verificar sua conta.', 'adm-senha'); }
       return;
     }
 
@@ -1609,22 +1662,32 @@ app.addEventListener('submit', async e => {
         admin.logado = true;
         try { sessionStorage.setItem('bella-adm', '1'); } catch (x) {}
         telaAdm();
-      } else { erro.textContent = 'Senha incorreta. Tente de novo.'; erro.hidden = false; }
-    } catch (x) { erro.textContent = 'Não foi possível verificar a senha neste navegador.'; erro.hidden = false; }
+      } else { mostrarErroFormulario(erro, 'Senha incorreta. Tente de novo.', 'adm-senha'); }
+    } catch (x) { mostrarErroFormulario(erro, 'Não foi possível verificar a senha neste navegador.', 'adm-senha'); }
     return;
   }
 
   if (id === 'form-prod') {
     const nome = val('f-nome').trim();
-    if (!nome) return;
+    const erroPreco = document.getElementById('f-preco-erro');
+    if (erroPreco) erroPreco.hidden = true;
+    const erroNome = document.getElementById('f-nome-erro');
+    if (erroNome) erroNome.hidden = true;
+    const campoPreco = document.getElementById('f-preco');
+    if (campoPreco) campoPreco.removeAttribute('aria-invalid');
+    const campoNome = document.getElementById('f-nome');
+    if (campoNome) campoNome.removeAttribute('aria-invalid');
+    if (!nome) return mostrarErroFormulario(document.getElementById('f-nome-erro'), 'Digite o nome do produto.', 'f-nome');
     const bruto = val('f-preco').trim();
-    const preco = bruto === '' ? null : Math.max(0, Number(bruto.replace(',', '.')));
+    const precoInfo = parsePreco(bruto);
+    if (!precoInfo.ok) return mostrarErroFormulario(erroPreco, 'Digite um preço válido maior ou igual a zero ou deixe vazio.', 'f-preco');
+    const preco = precoInfo.value;
     const existente = admin.edit.id ? produtos.find(x => x.id === admin.edit.id) : null;
     const maxOrdem = produtos.reduce((m, x) => Math.max(m, x.ordem || 0), 0);
     const p = {
       id: existente ? existente.id : 'p' + Date.now().toString(36),
       ordem: existente ? existente.ordem : maxOrdem + 1,
-      nome, desc: val('f-desc').trim(), preco: isFinite(preco) ? preco : null,
+      nome, desc: val('f-desc').trim(), alt: val('f-alt').trim(), preco,
       tipo: val('f-tipo'), cor: corOk(val('f-cor')), corNome: val('f-cornome').trim() || 'Cor única',
       corCat: val('f-corcat'), estilo: val('f-estilo'), ocasiao: val('f-ocasiao'), caimento: val('f-caimento'),
       foto: fotoOk(admin.foto)
@@ -1646,7 +1709,7 @@ app.addEventListener('submit', async e => {
   if (id === 'form-link') {
     let url = val('l-url').trim();
     if (url && !/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
-    if (!urlOk(url)) { document.getElementById('link-erro').hidden = false; return; }
+    if (!urlOk(url)) return mostrarErroFormulario(document.getElementById('link-erro'), 'Digite um endereço válido, começando com https:// ou http://.', 'l-url');
     const ls = (cfg.links || []).slice();
     const novo = { id: admin.edit.id || 'l' + Date.now().toString(36), titulo: val('l-titulo').trim(), sub: val('l-sub').trim(), url };
     const i = ls.findIndex(x => x.id === novo.id);
@@ -1671,14 +1734,18 @@ app.addEventListener('submit', async e => {
 
   if (id === 'form-ajustes') {
     const erro = document.getElementById('aj-erro');
-    let d = soDigitos(val('a-whats'));
-    if (d.length < 10) { erro.textContent = 'Digite o WhatsApp com DDD, por exemplo (11) 99999-9999.'; erro.hidden = false; return; }
-    if (d.length <= 11) d = '55' + d;
     erro.hidden = true;
+    e.target.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute('aria-invalid'));
+    let d = soDigitos(val('a-whats'));
+    const comCodigoPais = d.startsWith('55') && (d.length === 12 || d.length === 13);
+    const telefoneValido = d.length === 10 || d.length === 11 || comCodigoPais;
+    if (!telefoneValido) return mostrarErroFormulario(erro, 'Digite o WhatsApp com DDD, por exemplo (11) 99999-9999.', 'a-whats');
+    if (!comCodigoPais) d = '55' + d;
     let arroba = val('a-arroba').trim();
     if (arroba && !arroba.startsWith('@')) arroba = '@' + arroba;
     let mapaUrl = val('a-mapa').trim();
-    if (mapaUrl && !urlOk(mapaUrl)) { erro.textContent = 'O link do mapa precisa começar com https://'; erro.hidden = false; return; }
+    if (mapaUrl && !urlOk(mapaUrl)) return mostrarErroFormulario(erro, 'O link do mapa precisa ser uma URL válida começando com https:// ou http://.', 'a-mapa');
+    if (val('a-marca').trim() === '') return mostrarErroFormulario(erro, 'Digite o nome da empresa.', 'a-marca');
     try {
       await gravarCfg({
         ...cfg, marca: val('a-marca').trim() || cfg.marca, segmento: val('a-seg').trim(), frase: val('a-frase').trim(),
@@ -1691,10 +1758,11 @@ app.addEventListener('submit', async e => {
 
   if (id === 'form-senha') {
     const erro = document.getElementById('senha-erro');
-    const a = val('s-nova'), b = val('s-rep');
-    if (a.length < 6) { erro.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; erro.hidden = false; return; }
-    if (a !== b) { erro.textContent = 'As duas senhas não são iguais.'; erro.hidden = false; return; }
     erro.hidden = true;
+    e.target.querySelectorAll('[aria-invalid="true"]').forEach(el => el.removeAttribute('aria-invalid'));
+    const a = val('s-nova'), b = val('s-rep');
+    if (a.length < 6) return mostrarErroFormulario(erro, 'A senha precisa ter pelo menos 6 caracteres.', 's-nova');
+    if (a !== b) return mostrarErroFormulario(erro, 'As duas senhas não são iguais.', 's-rep');
     try {
       if (store.db && store.db.__supabase) {
         const { error } = await store.db.__supabase.auth.updateUser({ password: a });
@@ -1703,7 +1771,7 @@ app.addEventListener('submit', async e => {
         await gravarCfg({ ...cfg, senhaHash: await sha(a) });
       }
       aviso('Senha trocada.'); telaAdm();
-    } catch (err) { erro.textContent = 'Não foi possível trocar a senha.'; erro.hidden = false; aviso(msgErroGravar(err), true); }
+    } catch (err) { mostrarErroFormulario(erro, 'Não foi possível trocar a senha.', 's-nova'); aviso(msgErroGravar(err), true); }
   }
 });
 
