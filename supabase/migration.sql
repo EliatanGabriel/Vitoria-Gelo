@@ -9,6 +9,16 @@ create table if not exists public.documents (
 
 alter table public.documents enable row level security;
 
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'documents_id_nonempty') then
+    alter table public.documents add constraint documents_id_nonempty check (id <> '');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'documents_data_object') then
+    alter table public.documents add constraint documents_data_object check (jsonb_typeof(data) = 'object');
+  end if;
+end $$;
+
 revoke all on table public.documents from anon, authenticated;
 
 grant select on table public.documents to anon, authenticated;

@@ -290,10 +290,10 @@ async function iniciarArmazenamento() {
   if (db.__supabase) {
     try {
       const { data } = await db.__supabase.auth.getSession();
-      const session = data && data.session;
-      const appMetadata = session && session.user && session.user.app_metadata ? session.user.app_metadata : {};
-      admin.logado = !!session && appMetadata.role === 'admin';
-    } catch (e) { admin.logado = false; }
+      sincronizarAdminSupabase(data && data.session);
+    } catch (e) { sincronizarAdminSupabase(null); }
+
+    db.__supabase.auth.onAuthStateChange((_event, session) => { sincronizarAdminSupabase(session); });
   }
   const limite = setTimeout(() => {
     if (carregando) { carregando = false; refrescar(); }
@@ -501,6 +501,19 @@ async function gravarCfg(novo) {
   const antes = cfg; cfg = { ...novo, iniciado: true };
   if (!salvarLocal()) { cfg = antes; throw new Error('local'); }
 }
+function sincronizarAdminSupabase(session) {
+  const user = session && session.user;
+  const appMetadata = user && user.app_metadata ? user.app_metadata : {};
+  admin.logado = !!session && appMetadata.role === 'admin';
+  try {
+    if (admin.logado) sessionStorage.setItem('bella-adm', '1');
+    else sessionStorage.removeItem('bella-adm');
+  } catch (e) {}
+  if (!admin.logado) { admin.edit = null; admin.temaPrev = null; admin.confirmar = null; }
+  if (carregando) return;
+  if (rotaAtual() === 'adm') rotear(); else refrescar();
+}
+
 function msgErroGravar() {
   if (store.db && store.db.__supabase) return 'Não foi possível salvar. Verifique sua sessão admin e as permissões do Supabase.';
   if (store.db) return 'Não foi possível salvar. Neste ambiente de teste só quem tem permissão de edição consegue salvar.';
