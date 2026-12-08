@@ -141,6 +141,8 @@ let prodsDb = [];
 let carregando = true;
 let semeado = false;
 let fotosMap = {};
+let erroCarregamento = '';
+let quizTimer = null;
 const store = { db: null };
 const state = { q: 0, resp: {}, result: null, filtro: null, fixar: false };
 const admin = { cf: null, temaPrev: null, logado: false, aba: 'produtos', edit: null, confirmar: null, foto: '', linkFoto: undefined };
@@ -292,8 +294,16 @@ async function iniciarArmazenamento() {
       admin.logado = !!session && appMetadata.role === 'admin';
     } catch (e) { admin.logado = false; }
   }
-  const limite = setTimeout(() => { if (carregando) { carregando = false; refrescar(); } }, 8000);
-  const erro = () => { clearTimeout(limite); if (carregando) { carregando = false; refrescar(); } };
+  const limite = setTimeout(() => {
+    if (carregando) { carregando = false; refrescar(); }
+  }, 8000);
+  const erro = err => {
+    clearTimeout(limite);
+    if (carregando) { carregando = false; }
+    erroCarregamento = 'Não foi possível atualizar os dados. Verifique sua conexão, sua sessão e as permissões.';
+    refrescar();
+    if (window.reportarErro) window.reportarErro(err, 'carregamento-supabase');
+  };
   db.doc('config/site').onSnapshot(s => {
     clearTimeout(limite);
     cfg = migrarEnderecoExemplo(s.exists ? { ...DEFAULT_CFG, ...s.data() } : JSON.parse(JSON.stringify(DEFAULT_CFG)));
@@ -841,10 +851,45 @@ app.addEventListener('click', e => {
   }
 });
 
+function cancelarQuizTimer() {
+  if (quizTimer) { clearTimeout(quizTimer); quizTimer = null; }
+}
+
+function formTemAlteracoes(form) {
+  for (const el of form.elements) {
+    if (['button', 'submit', 'reset', 'fieldset'].includes(el.type)) continue;
+    if (el.type === 'file') { if (el.files && el.files.length) return true; continue; }
+    if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== el.defaultChecked) return true; continue; }
+    if (el.tagName === 'SELECT') {
+      if ([...el.options].some(o => o.selected !== o.defaultSelected)) return true;
+      continue;
+    }
+    if (el.value !== el.defaultValue) return true;
+  }
+  return false;
+}
+
+function edicaoEmAndamento() {
+  const ativo = document.activeElement;
+  if (ativo && app.contains(ativo) && ativo.closest('form, .compositor')) return true;
+  return [...app.querySelectorAll('form')].some(formTemAlteracoes);
+}
+
 function setView(html, keep) {
   aplicarTema();
-  app.innerHTML = `<div class="view"${keep ? ' style="animation:none"' : ''}>${html}</div>`;
-  if (keep) return;
+  if (erroCarregamento) {
+    app.innerHTML = `<div class="view">
+      <section class="box load-error" role="alert">
+        <h2 data-foco>Não foi possível carregar os dados</h2>
+        <p class="msg erro">${esc(erroCarregamento)}</p>
+        <p class="note">O conteúdo de exemplo não será apresentado como se fosse dado oficial. Verifique sua conexão e tente novamente.</p>
+        <button class="btn" type="button" data-recarregar>Tentar novamente</button>
+      </section>
+    </div>`;
+  } else {
+    app.innerHTML = `<div class="view"${keep ? ' style="animation:none"' : ''}>${html}</div>`;
+  }
+  if (keep && !erroCarregamento) return;
   window.scrollTo(0, 0);
   const h = app.querySelector('[data-foco]');
   if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
@@ -1349,7 +1394,9 @@ let rotaAnterior = null;
 const rotaAtual = () => { const r = (location.hash || '#inicio').slice(1); return ROTAS.includes(r) ? r : 'inicio'; };
 
 function rotear() {
+  cancelarQuizTimer();
   const rota = rotaAtual();
+  if (erroCarregamento) { setView(''); return; }
   if (rota === 'resultado' && !state.result) { location.hash = '#quiz'; return; }
   if (rota === 'quiz' && rotaAnterior !== 'quiz') { state.q = 0; state.resp = {}; }
   if (rota === 'catalogo' && rotaAnterior !== 'catalogo') { if (!state.fixar) state.filtro = null; state.fixar = false; }
@@ -1365,8 +1412,13 @@ window.addEventListener('hashchange', rotear);
 function refrescar() {
   const rota = rotaAtual();
   if (carregando) return;
+  if (erroCarregamento) { setView(''); return; }
   if (rota === 'quiz' || rota === 'parceiro') return;
-  if (rota === 'adm') { if (admin.logado && !admin.edit && admin.aba !== 'sobre' && admin.aba !== 'ajustes') telaAdm(true); return; }
+  if (rota === 'adm') {
+    if (edicaoEmAndamento()) return;
+    if (admin.logado && !admin.edit && admin.aba !== 'sobre' && admin.aba !== 'ajustes') telaAdm(true);
+    return;
+  }
   if (rota === 'resultado' && !state.result) return;
   ({ inicio: telaInicio, resultado: telaResultado, catalogo: telaCatalogo })[rota](true);
 }
@@ -1374,18 +1426,28 @@ function refrescar() {
 /* ===== Eventos ===== */
 app.addEventListener('click', async e => {
   const t = e.target;
+  if (t.closest('[data-recarregar]')) { location.reload(); return; }
   const pick = t.closest('[data-pick]');
   if (pick) {
-    const q = perguntas()[state.q];
-    state.resp[q.chave] = q.opcoes[Number(pick.dataset.pick)].v;
-    app.querySelectorAll('.opt').forEach(b => b.classList.toggle('on', b === pick));
-    setTimeout(() => {
-      if (state.q < perguntas().length - 1) { state.q += 1; telaQuiz(); }
+    if (pick.disabled) return;
+    const questaoAtual = state.q;
+    const q = perguntas()[questaoAtual];
+    if (!q) return;
+    const opcao = q.opcoes[Number(pick.dataset.pick)];
+    if (!opcao) return;
+    cancelarQuizTimer();
+    state.resp[q.chave] = opcao.v;
+    app.querySelectorAll('.opt').forEach(b => { b.classList.toggle('on', b === pick); b.disabled = true; });
+    quizTimer = setTimeout(() => {
+      quizTimer = null;
+      if (rotaAtual() !== 'quiz' || state.q !== questaoAtual) return;
+      if (questaoAtual < perguntas().length - 1) { state.q += 1; telaQuiz(); }
       else { state.result = calcular(state.resp); state.filtro = null; location.hash = '#resultado'; }
     }, 220);
     return;
   }
   if (t.closest('[data-back]')) {
+    cancelarQuizTimer();
     if (state.q === 0) location.hash = '#inicio'; else { state.q -= 1; telaQuiz(); }
     return;
   }
