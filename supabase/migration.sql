@@ -9,6 +9,16 @@ create table if not exists public.documents (
 
 alter table public.documents enable row level security;
 
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'documents_id_nonempty') then
+    alter table public.documents add constraint documents_id_nonempty check (id <> '');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'documents_data_object') then
+    alter table public.documents add constraint documents_data_object check (jsonb_typeof(data) = 'object');
+  end if;
+end $$;
+
 revoke all on table public.documents from anon, authenticated;
 
 grant select on table public.documents to anon, authenticated;
@@ -81,3 +91,79 @@ update public.documents
 set data = data - 'senhaHash'
 where id = 'config/site'
   and data ? 'senhaHash';
+
+-- Atualização atômica de campos de documentos. `||` combina o patch sem
+-- sobrescrever campos não incluídos; `remove_keys` permite remover chaves.
+create or replace function public.merge_document(
+  doc_id text,
+  patch jsonb,
+  remove_keys text[] default '{}'::text[]
+)
+returns void
+language sql
+security invoker
+set search_path = public
+as $$
+  insert into public.documents (id, data, updated_at)
+  values (doc_id, coalesce(patch, '{}'::jsonb), now())
+  on conflict (id) do update
+  set
+    data = (coalesce(public.documents.data, '{}'::jsonb) || excluded.data) - remove_keys,
+    updated_at = now();
+$$;
+
+revoke all on function public.merge_document(text, jsonb, text[]) from public;
+grant execute on function public.merge_document(text, jsonb, text[]) to authenticated;
+
+-- ===== Supabase Storage para imagens =====
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'fotos',
+  'fotos',
+  true,
+  524288,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "fotos_public_read" on storage.objects;
+drop policy if exists "fotos_admin_insert" on storage.objects;
+drop policy if exists "fotos_admin_update" on storage.objects;
+drop policy if exists "fotos_admin_delete" on storage.objects;
+
+create policy "fotos_public_read"
+on storage.objects for select
+to anon, authenticated
+using (bucket_id = 'fotos');
+
+create policy "fotos_admin_insert"
+on storage.objects for insert
+to authenticated
+with check (
+  bucket_id = 'fotos'
+  and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+);
+
+create policy "fotos_admin_update"
+on storage.objects for update
+to authenticated
+using (
+  bucket_id = 'fotos'
+  and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+)
+with check (
+  bucket_id = 'fotos'
+  and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+);
+
+create policy "fotos_admin_delete"
+on storage.objects for delete
+to authenticated
+using (
+  bucket_id = 'fotos'
+  and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+);
