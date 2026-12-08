@@ -327,7 +327,9 @@ async function semear() {
   for (const p of DEFAULT_PRODS) await store.db.doc('produtos/' + p.id).set(p);
   const cfgInicial = { ...cfg, iniciado: true };
   if (store.db.__supabase) delete cfgInicial.senhaHash;
-  await store.db.doc('config/site').set(cfgInicial);
+  const configRef = store.db.doc('config/site');
+  if (store.db.__supabase && typeof configRef.patch === 'function') await configRef.patch(cfgInicial);
+  else await configRef.set(cfgInicial);
   semeado = true;
 }
 async function gravarFotoDoc(k, data) {
@@ -355,13 +357,37 @@ async function excluirProduto(id) {
   produtos = produtos.filter(x => x.id !== id);
   if (!salvarLocal()) { produtos = antes; throw new Error('local'); }
 }
+function igualJson(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
 async function gravarCfg(novo) {
   if (store.db) {
-    const salvar = { ...novo, iniciado: true };
+    const atual = cfg || {};
+    const entrada = novo || {};
+    await semear();
+    const configRef = store.db.doc('config/site');
+
+    if (store.db.__supabase && typeof configRef.patch === 'function') {
+      const patch = { iniciado: true };
+      const remove = [];
+      for (const key of Object.keys(entrada)) {
+        if (!igualJson(atual[key], entrada[key])) patch[key] = entrada[key];
+      }
+      for (const key of Object.keys(atual)) {
+        if (key !== 'iniciado' && !(key in entrada)) remove.push(key);
+      }
+      patch.iniciado = true;
+      delete patch.senhaHash;
+      remove.push('senhaHash');
+      await configRef.patch(patch, [...new Set(remove)]);
+      return;
+    }
+
+    const salvar = { ...atual, ...entrada, iniciado: true };
     if (store.db.__supabase) delete salvar.senhaHash;
-    await semear(); await store.db.doc('config/site').set(salvar); return;
+    await configRef.set(salvar);
+    return;
   }
-  const antes = cfg; cfg = { ...novo };
+  const antes = cfg; cfg = { ...novo, iniciado: true };
   if (!salvarLocal()) { cfg = antes; throw new Error('local'); }
 }
 function msgErroGravar() {

@@ -81,3 +81,26 @@ update public.documents
 set data = data - 'senhaHash'
 where id = 'config/site'
   and data ? 'senhaHash';
+
+-- Atualização atômica de campos de documentos. `||` combina o patch sem
+-- sobrescrever campos não incluídos; `remove_keys` permite remover chaves.
+create or replace function public.merge_document(
+  doc_id text,
+  patch jsonb,
+  remove_keys text[] default '{}'::text[]
+)
+returns void
+language sql
+security invoker
+set search_path = public
+as $$
+  insert into public.documents (id, data, updated_at)
+  values (doc_id, coalesce(patch, '{}'::jsonb), now())
+  on conflict (id) do update
+  set
+    data = (coalesce(public.documents.data, '{}'::jsonb) || excluded.data) - remove_keys,
+    updated_at = now();
+$$;
+
+revoke all on function public.merge_document(text, jsonb, text[]) from public;
+grant execute on function public.merge_document(text, jsonb, text[]) to authenticated;
