@@ -152,6 +152,7 @@ try { admin.logado = sessionStorage.getItem('bella-adm') === '1'; } catch (e) {}
 
 /* ===== Utilidades ===== */
 const { esc, urlOk, fotoOk, opcoes, parsePreco } = window.GeloUtils;
+const { soDigitos, fmtTel, mascTel, mascCnpj, cnpjValido, slugCat, horariosLista } = window.GeloForms;
 
 function mostrarErroFormulario(erro, mensagem, id) {
   erro.textContent = mensagem;
@@ -187,7 +188,6 @@ const SLOTS = [  /* g = grupo na aba Fotos */
 ];
 const S = () => ({ ...DEFAULT_SOBRE, ...(cfg.sobre || {}) });
 const linhas = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
-const paras = s => linhas(s).map(l => `<p>${esc(l)}</p>`).join('');
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICO = {
   setaCta: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
@@ -226,37 +226,63 @@ async function sha(txt) {
   const h = await crypto.subtle.digest('SHA-256', b);
   return Array.from(new Uint8Array(h)).map(x => x.toString(16).padStart(2, '0')).join('');
 }
-function soDigitos(s) { return String(s || '').replace(/\D/g, ''); }
-function fmtTel(d) {
-  d = soDigitos(d);
-  if (d.startsWith('55') && d.length >= 12) {
-    const n = d.slice(2), ddd = n.slice(0, 2), r = n.slice(2);
-    return r.length >= 9 ? `(${ddd}) ${r.slice(0, 5)}-${r.slice(5)}` : `(${ddd}) ${r.slice(0, 4)}-${r.slice(4)}`;
-  }
-  return d;
+function msgErroFoto(err) {
+  if (err && err.message === 'imagem-limite') return 'A imagem não pôde ser reduzida para o tamanho permitido. Tente outra foto.';
+  return 'Não foi possível ler essa imagem. Tente outra foto.';
 }
+
 function reduzirFoto(file, max, limite, ar) {
   return new Promise((ok, falha) => {
+    if (!file || !/^image\//i.test(file.type || '') || (file.size != null && file.size > 15 * 1024 * 1024)) {
+      falha(new Error('imagem')); return;
+    }
+
     const img = new Image();
     const url = URL.createObjectURL(file);
+    let revogado = false;
+    function revogar() { if (!revogado) { try { URL.revokeObjectURL(url); } catch (_) {} revogado = true; } }
+    function recusar(err) { revogar(); falha(err instanceof Error ? err : new Error('imagem')); }
+
     img.onload = () => {
-      let sx = 0, sy = 0, sw = img.width, sh = img.height;
-      if (ar) { /* corta no centro para a proporção do espaço (largura / altura) */
-        if (sw / sh > ar) { sw = Math.round(sh * ar); sx = Math.round((img.width - sw) / 2); }
-        else { sh = Math.round(sw / ar); sy = Math.round((img.height - sh) / 2); }
-      }
-      const k = Math.min(1, max / Math.max(sw, sh));
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(sw * k));
-      c.height = Math.max(1, Math.round(sh * k));
-      c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      let q = 0.8, d = c.toDataURL('image/jpeg', q);
-      while (d.length > limite && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
-      ok(d);
+      try {
+        const larguraOriginal = img.naturalWidth || img.width;
+        const alturaOriginal = img.naturalHeight || img.height;
+        if (!larguraOriginal || !alturaOriginal) throw new Error('imagem');
+
+        let sx = 0, sy = 0, sw = larguraOriginal, sh = alturaOriginal;
+        if (ar) { /* corta no centro para a proporção do espaço (largura / altura) */
+          if (sw / sh > ar) { sw = Math.round(sh * ar); sx = Math.round((larguraOriginal - sw) / 2); }
+          else { sh = Math.round(sw / ar); sy = Math.round((alturaOriginal - sh) / 2); }
+        }
+
+        const k = Math.min(1, max / Math.max(sw, sh));
+        const baseW = Math.max(1, Math.round(sw * k));
+        const baseH = Math.max(1, Math.round(sh * k));
+        const renderizar = (escala, qualidade) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(baseW * escala));
+          canvas.height = Math.max(1, Math.round(baseH * escala));
+          const contexto = canvas.getContext('2d');
+          if (!contexto) throw new Error('imagem');
+          contexto.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL('image/jpeg', qualidade);
+        };
+
+        let escala = 1, qualidade = 0.8, resultado = renderizar(escala, qualidade);
+        let tentativas = 0;
+        while (resultado.length > limite && tentativas < 14) {
+          tentativas++;
+          if (qualidade > 0.4) qualidade = Math.max(0.4, qualidade - 0.1);
+          else { escala *= 0.82; qualidade = 0.5; }
+          resultado = renderizar(escala, qualidade);
+        }
+        if (resultado.length > limite) throw new Error('imagem-limite');
+        revogar();
+        ok(resultado);
+      } catch (err) { recusar(err); }
     };
-    img.onerror = () => { URL.revokeObjectURL(url); falha(new Error('imagem')); };
-    img.src = url;
+    img.onerror = () => recusar(new Error('imagem'));
+    try { img.src = url; } catch (err) { recusar(err); }
   });
 }
 const razao = s => { const [a, b] = String(s).split('/').map(Number); return a / b; };
@@ -536,22 +562,7 @@ function msgErroGravar() {
 }
 
 /* ===== Quiz ===== */
-function pontos(p, a) {
-  let s = 0;
-  if (p.estilo === a.estilo) s += 4;
-  if (p.corCat === a.cor) s += 3;
-  if (p.ocasiao === a.ocasiao) s += 2;
-  if (p.caimento === a.caimento) s += 1.5;
-  return s;
-}
-const MAX_PONTOS = 10.5;
-function calcular(a) {
-  const ranking = produtos
-    .map(p => ({ p, pct: Math.round(pontos(p, a) / MAX_PONTOS * 100) }))
-    .sort((x, y) => y.pct - x.pct || (x.p.ordem || 0) - (y.p.ordem || 0));
-  return { a, ranking, empresa: a.quem === 'empresa' || a.volume === 'muito' };
-}
-
+function calcular(a) { return window.GeloQuiz.calcular(produtos, a); }
 
 /* ===== Admin: categorias, quiz, textos e mensagens ===== */
 const campoTx = (c, attr) => { const v = ((attr === 'data-mk' ? cfg.msgs : cfg.textos) || {})[c.k]; const cur = typeof v === 'string' && v.trim() ? v : c.d;
@@ -601,7 +612,6 @@ function listaMsgs() {
       <button class="btn plain" type="button" data-reset="msgs">Voltar às mensagens originais</button>
     </form>`;
 }
-const slugCat = (nome, usados) => { let b = nome.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'cat'; let s = b, i = 2; while (usados.includes(s)) s = b + '-' + i++; return s; };
 async function salvarCfgAdm(novo, ok) { try { await gravarCfg({ ...cfg, ...novo }); aviso(ok); telaAdm(); } catch (err) { aviso(msgErroGravar(err), true); } }
 const coletar = (attr, lista, atual) => { const o = {}; lista.forEach(c => { const el = document.querySelector('[' + attr + '="' + c.k + '"]'); if (!el) { if (atual[c.k]) o[c.k] = atual[c.k]; return; } const v = el.value.trim(); if (v && v !== c.d) o[c.k] = v; }); return o; };
 app.addEventListener('submit', e => {
@@ -934,9 +944,6 @@ function banner({ href, ext, t, s, b, img, pos, wa: ehWa, extra }) {
 const ICO_RELOGIO = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
 const ICO_PIN = svg('<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>');
 const mapaLink = () => urlOk(cfg.mapaUrl) ? cfg.mapaUrl : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(cfg.endereco || cfg.marca);
-function horariosLista(s) {
-  return linhas(s).map(l => { const i = l.lastIndexOf(':'); return i > 0 && /\d/.test(l.slice(i + 1)) ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : [l, '']; });
-}
 function blocoInfo() {
   const hs = horariosLista(S().horarios);
   return `<section class="info" aria-label="Horário e endereço">
@@ -1008,22 +1015,6 @@ function telaInicio(keep) {
 /* ===== Seja parceiro: formulário que envia os dados prontos para o WhatsApp ===== */
 const TEMPOS = ['Menos de 1 ano', '1 a 3 anos', '3 a 5 anos', '5 a 10 anos', 'Mais de 10 anos'];
 const SEGMENTOS = ['Bar', 'Restaurante', 'Lanchonete', 'Distribuidora de bebidas', 'Mercado', 'Casa de eventos', 'Buffet', 'Quiosque', 'Revenda de gelo'];
-function mascTel(v) {
-  const d = soDigitos(v).slice(0, 11);
-  if (d.length > 6) return `(${d.slice(0, 2)}) ${d.slice(2, d.length > 10 ? 7 : 6)}-${d.slice(d.length > 10 ? 7 : 6)}`;
-  if (d.length > 2) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-  return d;
-}
-function mascCnpj(v) {
-  const d = soDigitos(v).slice(0, 14);
-  return d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2');
-}
-function cnpjValido(v) {
-  const d = soDigitos(v);
-  if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
-  const dv = n => { let s = 0, p = n - 7; for (let i = 0; i < n; i++) { s += Number(d[i]) * p--; if (p < 2) p = 9; } const r = s % 11; return r < 2 ? 0 : 11 - r; };
-  return dv(12) === Number(d[12]) && dv(13) === Number(d[13]);
-}
 function telaParceiro() {
   setView(`
     ${topo('<a class="back" href="#inicio">← Início</a>')}
@@ -1609,7 +1600,7 @@ app.addEventListener('change', async e => {
       else if (ft === 'link') await gravarFotoDoc('link-' + fid, await reduzirFoto(file, 900, 80000, 3));
       else { const p = produtos.find(x => x.id === fid); if (p) await gravarProduto({ ...p, foto: await reduzirFoto(file, 800, 120000, 0.8) }); }
       aviso('Foto trocada.'); telaAdm(true);
-    } catch (x) { aviso(x && x.message === 'imagem' ? 'Não foi possível ler essa imagem. Tente outra foto.' : msgErroGravar(x), true); }
+    } catch (x) { aviso(x && (x.message === 'imagem' || x.message === 'imagem-limite') ? msgErroFoto(x) : msgErroGravar(x), true); }
     return;
   }
   try {
@@ -1622,7 +1613,7 @@ app.addEventListener('change', async e => {
       const prev = document.getElementById('foto-prev');
       if (prev) prev.innerHTML = `<img src="${esc(admin.foto)}" alt="Foto do produto">`;
     }
-  } catch (x) { aviso('Não foi possível ler essa imagem. Tente outra foto.', true); }
+  } catch (x) { aviso(msgErroFoto(x), true); }
 });
 
 app.addEventListener('submit', async e => {

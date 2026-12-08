@@ -1,9 +1,9 @@
-:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
-
-:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+/* Base mínima; a identidade visual é definida abaixo. */
+[hidden]:not([hidden=until-found i]){display:none!important}
 
   /* Layout: bio em coluna única. Capa com foto que se dissolve no fundo, logo sobreposto, cards de banner com foto à esquerda e botão em pílula à direita. Páginas internas: Sobre, Quiz, Catálogo e ADM. */
   :root {
+    color-scheme: light;
     --bg: #FFFFFF;
     --bg2: #EAF4FF;
     --surface: #FFFFFF;
@@ -22,9 +22,10 @@
     --accent2: #3F95F0; --accent-claro: #8EC3FF; --accent-escuro: #0F4C9A; --deep2: #1B4FA3; --on-deep: #EAF4FF;
     --ov: 8, 30, 70; --sh: 11, 42, 91; --chip: 255, 255, 255; --acc-rgb: 27, 108, 209; --acc2-rgb: 63, 149, 240;
   }
-  :root { color-scheme: light; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
 
   * { box-sizing: border-box; }
+  img { max-width: 100%; }
   body {
     background-color: var(--bg);
     background-image: linear-gradient(180deg, var(--bg2) 0px, var(--bg) 560px);
@@ -186,7 +187,7 @@
   .more summary { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--accent); padding: 8px 0; }
   .more summary::after { content: "+"; font-size: 18px; line-height: 1; }
   .more[open] summary::after { content: "\2212"; }
-  .more[open] summary .t-abrir, .more:not([open]) summary .t-fechar { display: none; }
+  /* + / − vem de ::after. */
   .more-b { display: flex; flex-direction: column; gap: 10px; color: var(--muted); }
   .stp { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; counter-reset: s; }
   .stp li { counter-increment: s; position: relative; display: grid; grid-template-columns: 36px 1fr; gap: 14px; padding-bottom: 20px; align-items: start; }
