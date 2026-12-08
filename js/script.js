@@ -97,6 +97,7 @@ const TEXTOS = [
   { g: 'site', k: 'prod_titulo', r: 'Página Produtos: título', d: 'Produtos' },
   { g: 'site', k: 'prod_botao', r: 'Página Produtos: botão de cada produto', d: 'Pedir este gelo' },
   { g: 'site', k: 'prod_whats', r: 'Página Produtos: botão do WhatsApp', d: 'Prefiro conversar no WhatsApp' },
+  { g: 'site', k: 'footer', r: 'Rodapé', d: 'Todos os direitos reservados.', l: 2 },
   { g: 'quiz', k: 'quiz_sub', r: 'Card do quiz: frase ({n} = número de perguntas)', d: 'Responda {n} perguntas rápidas e descubra o sabor ideal para você.', l: 2 },
   { g: 'quiz', k: 'quiz_btn', r: 'Card do quiz: botão', d: 'Descobrir meu gelo' },
   { g: 'quiz', k: 'res_titulo', r: 'Resultado: título (o nome do gelo vem depois)', d: 'O gelo que combina com você é o de' },
@@ -145,7 +146,7 @@ let erroCarregamento = '';
 let quizTimer = null;
 const store = { db: null };
 const state = { q: 0, resp: {}, result: null, filtro: null, fixar: false };
-const admin = { cf: null, temaPrev: null, logado: false, aba: 'produtos', edit: null, confirmar: null, foto: '', linkFoto: undefined };
+const admin = { temaPrev: null, logado: false, aba: 'produtos', edit: null, confirmar: null, foto: '', linkFoto: undefined };
 const app = document.getElementById('app');
 try { admin.logado = sessionStorage.getItem('bella-adm') === '1'; } catch (e) {}
 
@@ -619,160 +620,6 @@ app.addEventListener('click', e => {
   }
 });
 
-/* ===== Cadastro fácil: foto + áudio viram um produto ===== */
-const apiLigada = () => typeof store !== 'undefined' && !!store.api;
-const cf = () => admin.cf || (admin.cf = { msgs: [], foto: null, fotoIA: '', fotoProd: '', fotoUrl: '', audio: null, audioUrl: '', mime: '', texto: '', gravando: false, enviando: false, rec: null, seg: 0, timer: null });
-function cfBolhas() {
-  const s = cf();
-  return s.msgs.map((m, i) => {
-    if (m.de === 'eu') return `<div class="bolha eu">${m.foto ? `<img src="${esc(m.foto)}" alt="Foto enviada">` : ''}${m.audio ? `<audio controls src="${esc(m.audio)}"></audio>` : ''}${m.texto ? `<div>${esc(m.texto)}</div>` : ''}</div>`;
-    if (m.tipo === 'proposta') {
-      const p = m.prod, n = (o, k) => o[k] || '';
-      const st = m.estado;
-      return `<div class="bolha bot larga prop">
-        <b>${st === 'salvo' ? 'Produto cadastrado' : st === 'descartado' ? 'Descartado' : 'Entendi assim. Está certo?'}</b>
-        <img src="${esc(m.foto)}" alt="Foto do produto" style="margin-top:8px">
-        <dl>
-          <dt>Nome</dt><dd>${esc(p.nome)}</dd>
-          <dt>Preço</dt><dd>${p.preco === null ? 'Consulte (sem preço)' : 'R$ ' + String(p.preco.toFixed(2)).replace('.', ',')}</dd>
-          <dt>Descrição</dt><dd>${esc(p.desc) || '—'}</dd>
-          <dt>Categoria</dt><dd>${esc(n(tipos(), p.tipo))}</dd>
-          <dt>Cor</dt><dd>${esc(p.corNome) || '—'}</dd>
-          <dt>Sabor</dt><dd>${esc(n(ESTILOS, p.estilo))}</dd>
-          <dt>Momento</dt><dd>${esc(n(OCASIOES, p.ocasiao))}</dd>
-        </dl>
-        ${m.fala ? `<p class="ouvi">O que ouvi: “${esc(m.fala)}”</p>` : ''}
-        ${(p.duvidas || []).length ? `<p class="duv">Confira: ${p.duvidas.map(esc).join('; ')}</p>` : ''}
-        ${st === 'pendente' ? `<div class="acoes">
-          <button class="btn" type="button" data-cf-ok="${i}">Cadastrar</button>
-          <button class="btn ghost" type="button" data-cf-corrigir="${i}">Corrigir</button>
-          <button class="btn plain" type="button" data-cf-descartar="${i}">Descartar</button></div>` : ''}
-      </div>`;
-    }
-    return `<div class="bolha bot">${esc(m.texto)}</div>`;
-  }).join('');
-}
-function listaCadastro() {
-  if (!apiLigada()) return `
-    <p class="note"><b>Cadastro fácil</b>: o cliente envia a foto e fala as informações do produto, e o produto é cadastrado sozinho.</p>
-    <div class="box"><p>Este recurso funciona no <b>site publicado</b> (com o banco de dados e as chaves de IA ligados na Vercel). Nesta versão de demonstração, use <b>Produtos → Novo produto</b>.</p></div>`;
-  const s = cf();
-  return `
-    <div class="chat" id="cf-chat" aria-live="polite">
-      <div class="bolha bot">Oi! Para cadastrar um produto, envie uma <b>foto</b> e grave um <b>áudio</b> falando o nome, o preço, os tamanhos e o que mais quiser. Se preferir, escreva.</div>
-      ${cfBolhas()}
-      ${s.enviando ? '<div class="bolha bot">Ouvindo e entendendo o produto…</div>' : ''}
-    </div>
-    <div class="compositor">
-      <div class="linha">
-        <label class="btn small filebtn">${s.foto ? 'Trocar foto' : 'Escolher foto'}<input class="sr" type="file" accept="image/*" id="cf-foto"></label>
-        ${s.fotoUrl ? `<img class="cf-mini" src="${esc(s.fotoUrl)}" alt="Foto escolhida">` : '<span class="note" style="margin:0">Nenhuma foto</span>'}
-      </div>
-      <div class="linha">
-        ${s.gravando
-          ? `<button class="btn small" type="button" data-cf-parar>Parar gravação</button><span class="gravando" id="cf-tempo">Gravando… ${s.seg}s</span>`
-          : `<button class="btn small ghost" type="button" data-cf-gravar>${s.audio ? 'Gravar de novo' : 'Gravar áudio'}</button>${s.audio ? `<audio controls src="${esc(s.audioUrl)}" style="max-width:220px;height:36px"></audio>` : ''}`}
-      </div>
-      <div class="field"><label for="cf-texto">Ou escreva as informações (opcional)</label>
-        <textarea id="cf-texto" maxlength="1000" placeholder="Ex.: Vestido midi floral, tamanhos P ao G, R$ 129,90">${esc(s.texto)}</textarea></div>
-      <button class="btn" type="button" data-cf-enviar${s.enviando || s.gravando ? ' disabled' : ''}>Enviar</button>
-    </div>`;
-}
-function cfLimpar() {
-  const s = cf();
-  if (s.audioUrl) { try { URL.revokeObjectURL(s.audioUrl); } catch (e) {} }
-  Object.assign(s, { foto: null, fotoIA: '', fotoProd: '', fotoUrl: '', audio: null, audioUrl: '', mime: '', texto: '' });
-}
-const cfBlobB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('audio')); r.readAsDataURL(b); });
-async function cfGravar() {
-  const s = cf();
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { aviso('Este navegador não grava áudio. Escreva as informações no campo de texto.', true); return; }
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (e) { aviso('Não consegui usar o microfone. Permita o acesso nas configurações do navegador.', true); return; }
-  const tipos = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
-  const mime = tipos.find(x => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || '';
-  const rec = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream);
-  const partes = [];
-  rec.ondataavailable = ev => { if (ev.data && ev.data.size) partes.push(ev.data); };
-  rec.onstop = () => {
-    stream.getTracks().forEach(x => x.stop());
-    clearInterval(s.timer);
-    const tipo = rec.mimeType || mime || 'audio/webm';
-    s.audio = new Blob(partes, { type: tipo }); s.mime = tipo.split(';')[0];
-    if (s.audioUrl) { try { URL.revokeObjectURL(s.audioUrl); } catch (e) {} }
-    s.audioUrl = URL.createObjectURL(s.audio);
-    s.gravando = false; s.rec = null;
-    if (!s.audio.size) { s.audio = null; aviso('Não ouvi nada. Tente gravar de novo.', true); }
-    if (rotaAtual() === 'adm' && admin.aba === 'cadastro') telaAdm(true);
-  };
-  s.rec = rec; s.seg = 0; s.gravando = true;
-  rec.start();
-  s.timer = setInterval(() => {
-    s.seg++;
-    const el = document.getElementById('cf-tempo'); if (el) el.textContent = 'Gravando… ' + s.seg + 's';
-    if (s.seg >= 60 && s.rec) s.rec.stop();
-  }, 1000);
-  telaAdm(true);
-}
-function cfOpcoes() { return { tipo: tipos(), corCat: CORES, estilo: ESTILOS, ocasiao: OCASIOES, caimento: CAIMENTOS }; }
-async function cfEnviar() {
-  const s = cf();
-  if (s.enviando || s.gravando) return;
-  if (!s.foto) { aviso('Escolha a foto do produto primeiro.', true); return; }
-  if (!s.audio && !s.texto.trim()) { aviso('Grave um áudio ou escreva as informações.', true); return; }
-  s.enviando = true;
-  const foto = s.fotoUrl, fotoProd = s.fotoProd, fotoIA = s.fotoIA, audio = s.audio, mime = s.mime, texto = s.texto.trim(), audioUrl = s.audioUrl;
-  s.msgs.push({ de: 'eu', foto, audio: audioUrl, texto });
-  s.audioUrl = ''; cfLimpar();
-  telaAdm(true);
-  try {
-    const r = await apiCall('/api/cadastro', { foto: fotoIA, audio: audio ? await cfBlobB64(audio) : '', mime, texto, opcoes: cfOpcoes(), loja: cfg.marca || '' });
-    s.msgs.push({ de: 'bot', tipo: 'proposta', prod: r.produto, fala: r.transcricao, foto: fotoProd, estado: 'pendente' });
-  } catch (e) {
-    if (e.message !== '401') s.msgs.push({ de: 'bot', tipo: 'texto', texto: e.message === 'rede' ? 'Sem conexão com o servidor. Verifique a internet e tente de novo.' : e.message });
-  }
-  s.enviando = false;
-  if (rotaAtual() === 'adm' && admin.aba === 'cadastro') { telaAdm(true); const c = document.getElementById('cf-chat'); if (c && c.lastElementChild) c.lastElementChild.scrollIntoView({ block: 'start' }); }
-}
-function cfProduto(m) {
-  const p = m.prod, maxOrdem = produtos.reduce((x, y) => Math.max(x, y.ordem || 0), 0);
-  return { id: 'p' + Date.now().toString(36), ordem: maxOrdem + 1, nome: p.nome || 'Produto novo', desc: p.desc || '', preco: p.preco,
-    tipo: p.tipo, cor: corOk(p.cor), corNome: p.corNome || 'Cor única', corCat: p.corCat, estilo: p.estilo, ocasiao: p.ocasiao, caimento: p.caimento, foto: fotoOk(m.foto) };
-}
-app.addEventListener('input', e => { if (e.target.id === 'cf-texto') cf().texto = e.target.value; });
-app.addEventListener('change', async e => {
-  if (e.target.id !== 'cf-foto') return;
-  const file = e.target.files && e.target.files[0]; if (!file) return;
-  const s = cf();
-  try {
-    s.fotoIA = await reduzirFoto(file, 640, 90000, 0);
-    s.fotoProd = await reduzirFoto(file, 800, 120000, 0.8);
-    s.foto = file; s.fotoUrl = s.fotoProd;
-    telaAdm(true);
-  } catch (x) { aviso('Não foi possível ler essa imagem. Tente outra foto.', true); }
-});
-app.addEventListener('click', async e => {
-  const t = e.target, s = admin.cf;
-  if (t.closest('[data-cf-gravar]')) { cfGravar(); return; }
-  if (t.closest('[data-cf-parar]')) { if (s && s.rec) s.rec.stop(); return; }
-  if (t.closest('[data-cf-enviar]')) { cfEnviar(); return; }
-  const ok = t.closest('[data-cf-ok]'), co = t.closest('[data-cf-corrigir]'), de = t.closest('[data-cf-descartar]');
-  const m = s && s.msgs[+((ok || co || de || {}).dataset ? Object.values((ok || co || de).dataset)[0] : -1)];
-  if (!m || m.estado !== 'pendente') return;
-  if (de) { m.estado = 'descartado'; telaAdm(true); return; }
-  if (co) { admin.edit = { tipo: 'produto', id: null, rascunho: m.prod }; admin.foto = m.foto; m.estado = 'descartado'; telaAdm(); return; }
-  if (ok) {
-    ok.disabled = true; ok.textContent = 'Cadastrando…';
-    try {
-      await gravarProduto(cfProduto(m));
-      m.estado = 'salvo';
-      s.msgs.push({ de: 'bot', tipo: 'texto', texto: 'Pronto! O produto já está no catálogo. Quer cadastrar outro? É só enviar a próxima foto.' });
-    } catch (x) { ok.disabled = false; ok.textContent = 'Cadastrar'; aviso(msgErroGravar(x), true); return; }
-    telaAdm(true);
-  }
-});
-
 /* ===== Identidade visual: cores, fontes e números ===== */
 const FONTES = {
   playfair:   { n: 'Playfair Display',   fam: "'Playfair Display', Georgia, serif",       gf: 'Playfair+Display:ital,wght@0,500;0,600;1,500', fw: 600, d: 'Clássica e elegante' },
@@ -1056,6 +903,7 @@ function blocoInfo() {
     <div class="info-b">
       <div class="info-h">${ICO_RELOGIO}<h3>Horário de funcionamento</h3></div>
       <ul class="info-hr">${hs.map(([d, h]) => `<li><span>${esc(d)}</span>${h ? `<span>${esc(h)}</span>` : ''}</li>`).join('')}</ul>
+      ${S().horariosNota ? `<p class="nota">${esc(S().horariosNota)}</p>` : ''}
     </div>
     <div class="info-sep"></div>
     <div class="info-b">
@@ -1078,8 +926,22 @@ function cardQuiz() {
   </a>`;
 }
 
+function instagramUrl() {
+  const value = String(cfg.arroba || '').trim();
+  if (!value) return '';
+  if (/^https?:\/\//i.test(value)) return urlOk(value) ? value : '';
+  const username = value.replace(/^@/, '').split(/[/?#]/)[0];
+  return /^[a-zA-Z0-9._]+$/.test(username) ? `https://www.instagram.com/${encodeURIComponent(username)}/` : '';
+}
+
 function telaInicio(keep) {
   const capa = fotoSlot('hero');
+  const linksExtra = (cfg.links || []).filter(l => urlOk(l.url)).map(l =>
+    banner({ href: l.url, ext: true, t: l.titulo, s: l.sub, b: 'Acessar', img: fotoLink(l.id) || '', pos: 'center' })
+  ).join('');
+  const instaUrl = instagramUrl();
+  const instagramCard = instaUrl && !(cfg.links || []).some(l => /instagram\.com/i.test(l.url || ''))
+    ? banner({ href: instaUrl, ext: true, t: 'Instagram', s: cfg.arroba, b: 'Acessar', img: '', pos: 'center' }) : '';
   setView(`
     <header class="hero">
       ${botaoAdm('over')}
@@ -1096,10 +958,10 @@ function telaInicio(keep) {
       ${banner({ href: '#catalogo', t: T('home_prod_t'), s: T('home_prod_s'), b: T('home_prod_b'), img: fotoSlot('bn2'), pos: 'center' })}
       ${banner({ href: '#parceiro', t: T('home_par_t'), s: T('home_par_s'), b: T('home_par_b'), img: fotoSlot('bn4'), pos: 'center' })}
       ${banner({ href: wa(mensagem('wa_geral')), ext: true, t: T('home_wa_t'), s: cfg.whatsappExibir, b: T('home_wa_b'), img: fotoSlot('bn3'), pos: 'center', wa: true })}
-      ${(cfg.links || []).filter(l => urlOk(l.url)).map(l => banner({ href: l.url, ext: true, t: l.titulo, s: l.sub, b: 'Acessar', img: fotoLink(l.id) || '', pos: 'center' })).join('')}
+      ${linksExtra}${instagramCard}
     </nav>
     ${blocoInfo()}
-    <p class="foot">Modelo de demonstração · produtos e horário de exemplo</p>
+    <p class="foot">${esc(T('footer'))}</p>
   `, keep);
 }
 
@@ -1269,7 +1131,7 @@ function telaCatalogo(keep) {
         </article>`).join('')}
     </div>` : '<p class="empty">Ainda não há produtos nesta categoria.</p>'}
     <a class="btn ghost" href="${wa(mensagem('wa_ajuda'))}" target="_blank" rel="noopener">${ICO.zap} ${esc(T('prod_whats'))}</a>
-    <p class="foot">Modelo de demonstração · produtos de exemplo</p>
+    <p class="foot">${esc(T('footer'))}</p>
   `, keep);
 }
 
@@ -1284,9 +1146,9 @@ function telaAdm(keep) {
     </div>`;
   if (admin.edit && admin.edit.tipo === 'produto') return setView(cab + formProduto(), keep);
   if (admin.edit && admin.edit.tipo === 'link') return setView(cab + formLink(), keep);
-  const abas = [['produtos', 'Produtos'], ['categorias', 'Categorias'], ['cadastro', 'Cadastro fácil'], ['fotos', 'Fotos'], ['identidade', 'Identidade visual'], ['quiz', 'Quiz'], ['textos', 'Textos'], ['msgs', 'Mensagens'], ['links', 'Links'], ['sobre', 'Horários'], ['ajustes', 'Ajustes']];
+  const abas = [['produtos', 'Produtos'], ['categorias', 'Categorias'], ['fotos', 'Fotos'], ['identidade', 'Identidade visual'], ['quiz', 'Quiz'], ['textos', 'Textos'], ['msgs', 'Mensagens'], ['links', 'Links'], ['sobre', 'Horários'], ['ajustes', 'Ajustes']];
   const tabs = `<div class="filters" role="tablist" aria-label="Seções">${abas.map(([k, t]) => `<button class="f${admin.aba === k ? ' on' : ''}" type="button" role="tab" aria-selected="${admin.aba === k}" data-aba="${k}">${t}</button>`).join('')}</div>`;
-  const corpo = admin.aba === 'produtos' ? listaProdutos() : admin.aba === 'cadastro' ? listaCadastro() : admin.aba === 'fotos' ? listaFotos() : admin.aba === 'identidade' ? listaIdentidade() : admin.aba === 'categorias' ? listaCategorias() : admin.aba === 'quiz' ? listaQuiz() : admin.aba === 'textos' ? listaTextos() : admin.aba === 'msgs' ? listaMsgs() : admin.aba === 'links' ? listaLinks() : admin.aba === 'sobre' ? formSobre() : formAjustes();
+  const corpo = admin.aba === 'produtos' ? listaProdutos() : admin.aba === 'fotos' ? listaFotos() : admin.aba === 'identidade' ? listaIdentidade() : admin.aba === 'categorias' ? listaCategorias() : admin.aba === 'quiz' ? listaQuiz() : admin.aba === 'textos' ? listaTextos() : admin.aba === 'msgs' ? listaMsgs() : admin.aba === 'links' ? listaLinks() : admin.aba === 'sobre' ? formSobre() : formAjustes();
   setView(cab + tabs + corpo, keep);
   const on = document.querySelector('[data-aba].on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
 }

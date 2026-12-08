@@ -365,25 +365,8 @@
   .toast.erro { background: var(--danger); color: var(--accent-ink); }
 
 
-  /* ===== Cadastro fácil ===== */
-  .chat { display: flex; flex-direction: column; gap: 10px; }
-  .bolha { max-width: 88%; padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
-  .bolha.bot { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
-  .bolha.eu { align-self: flex-end; background: var(--soft); border: 1px solid var(--line); border-bottom-right-radius: 6px; }
-  .bolha img { display: block; width: 100%; max-width: 220px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 12px; margin-bottom: 8px; }
-  .bolha audio { width: 100%; max-width: 240px; height: 36px; }
-  .bolha.larga { max-width: 100%; width: 100%; }
-  .prop dl { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
-  .prop dt { color: var(--muted); }
-  .prop dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-  .prop .ouvi { font-size: 13px; color: var(--muted); font-style: italic; margin: 8px 0 0; }
-  .prop .duv { font-size: 13px; color: var(--danger); margin: 8px 0 0; font-weight: 600; }
-  .prop .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .compositor { border-top: 1px solid var(--line); margin: 14px 0 0; padding: 14px 0 calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 10px; }
-  .compositor .linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .compositor textarea { min-height: 64px; }
-  .gravando { color: var(--danger); font-weight: 700; font-size: 14px; }
-  .cf-mini { width: 56px; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  /* Linhas compactas em formulários. */
+  .linha { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
   /* ===== Identidade visual (editável no ADM) ===== */
   .pill.wa { color: #fff; }
