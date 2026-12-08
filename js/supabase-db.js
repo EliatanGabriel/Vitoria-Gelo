@@ -4,6 +4,18 @@
 
   let channelSeq = 0;
 
+  function mergeDocumentAusente(error) {
+    if (!error) return false;
+    const message = String(error.message || error.details || error.hint || "");
+    return (
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      /merge_document[\s\S]*(not find|not exist|does not exist|could not find)|(?:not find|not exist|does not exist|could not find)[\s\S]*merge_document/i.test(
+        message,
+      )
+    );
+  }
+
   function idsDoEvento(payload) {
     if (!payload || typeof payload !== "object") return [];
     return [
@@ -46,12 +58,31 @@
         path: id,
 
         async patch(patchData, removeKeys) {
+          const patch = patchData == null ? {} : patchData;
+          const keysToRemove = Array.isArray(removeKeys) ? removeKeys : [];
           const { error } = await client.rpc("merge_document", {
             doc_id: id,
-            patch: patchData == null ? {} : patchData,
-            remove_keys: Array.isArray(removeKeys) ? removeKeys : [],
+            patch,
+            remove_keys: keysToRemove,
           });
-          if (error) throw error;
+          if (!error) return;
+          if (!mergeDocumentAusente(error)) throw error;
+
+          // Compatibilidade com production antes da migration. Sem RPC, não há atomicidade.
+          const { data: row, error: readError } = await client
+            .from(table)
+            .select("id,data")
+            .eq("id", id)
+            .maybeSingle();
+          if (readError) throw readError;
+          const merged = {
+            ...((row && row.data) || {}),
+            ...patch,
+          };
+          keysToRemove.forEach((key) => {
+            delete merged[key];
+          });
+          await this.set(merged);
         },
 
         async set(data) {

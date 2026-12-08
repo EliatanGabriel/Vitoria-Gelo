@@ -997,10 +997,29 @@ async function subirFotoRemota(key, dataUrl) {
     contentType: blob.type,
     cacheControl: "31536000",
   });
-  if (error) throw error;
+  if (error) {
+    // Sem o bucket novo, preserva o upload base64 anterior.
+    if (bucketFotoAusente(error)) return valor;
+    throw error;
+  }
   const { data } = bucket.getPublicUrl(path);
   if (!data || !data.publicUrl) throw new Error("imagem");
   return data.publicUrl;
+}
+
+function bucketFotoAusente(error) {
+  const message = String(
+    (error && (error.message || error.error || error.details)) || "",
+  );
+  return (
+    error &&
+    (error.statusCode === "404" ||
+      error.status === 404 ||
+      error.code === "NoSuchBucket" ||
+      /bucket[\s\S]*(not find|not exist|does not exist|not found)|(?:not find|not exist|does not exist|not found)[\s\S]*bucket|NoSuchBucket/i.test(
+        message,
+      ))
+  );
 }
 
 async function removerFotoRemota(key) {
@@ -1013,7 +1032,7 @@ async function removerFotoRemota(key) {
     id + ".png",
     id + ".webp",
   ]);
-  if (error) throw error;
+  if (error && !bucketFotoAusente(error)) throw error;
 }
 
 async function gravarFotoDoc(k, data) {

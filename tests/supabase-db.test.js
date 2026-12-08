@@ -50,6 +50,36 @@ test("doc.patch uses atomic merge_document RPC with patch and remove_keys", asyn
   });
 });
 
+test("doc.patch falls back to read-merge-set when merge_document is not installed", async () => {
+  let upserted;
+  let upsertOptions;
+  const query = queryFake(async () => ({
+    data: { id: "config/site", data: { a: 1, b: 2 } },
+    error: null,
+  }));
+  query.upsert = async (payload, options) => {
+    upserted = payload;
+    upsertOptions = options;
+    return { error: null };
+  };
+  const client = {
+    rpc: async () => ({
+      error: {
+        code: "PGRST202",
+        message: "Could not find the function public.merge_document",
+      },
+    }),
+    from() {
+      return query;
+    },
+  };
+  const db = carregarAdaptador(client);
+  await db.doc("config/site").patch({ a: 3 }, ["b"]);
+  assert.deepEqual(upserted.data, { a: 3 });
+  assert.equal(upserted.id, "config/site");
+  assert.deepEqual(upsertOptions, { onConflict: "id" });
+});
+
 test("doc snapshots discard stale responses (latest request wins)", async (t) => {
   const responders = [];
   let channel;
