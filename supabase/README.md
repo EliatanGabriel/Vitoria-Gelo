@@ -73,9 +73,9 @@ O app também confere `app_metadata.role === 'admin'` no login. Usuários `authe
 Edite `js/supabase-config.js`, sem commitar secrets:
 
 ```js
-window.SUPABASE_URL = 'https://SEU_PROJETO.supabase.co';
-window.SUPABASE_ANON_KEY = 'SUA_CHAVE_PUBLICA_ANON_OR_PUBLISHABLE';
-window.SUPABASE_ADMIN_EMAIL = 'admin@example.com'; // opcional, só pré-preenche o formulário
+window.SUPABASE_URL = "https://SEU_PROJETO.supabase.co";
+window.SUPABASE_ANON_KEY = "SUA_CHAVE_PUBLICA_ANON_OR_PUBLISHABLE";
+window.SUPABASE_ADMIN_EMAIL = "admin@example.com"; // opcional, só pré-preenche o formulário
 ```
 
 Com Vercel + site estático, não há build step automático que converta variáveis de ambiente em JS. É preciso gerar `js/supabase-config.js`, injetar esses `window.*`, ou adicionar um pequeno build step.  

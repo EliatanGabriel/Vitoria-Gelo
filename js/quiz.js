@@ -1,5 +1,5 @@
 (function (root) {
-  'use strict';
+  "use strict";
 
   const MAX_PONTOS = 10.5;
 
@@ -18,12 +18,16 @@
   function calcular(listaProdutos, respostas) {
     const a = respostas || {};
     const ranking = (listaProdutos || [])
-      .map(p => ({ p, pct: Math.round(pontos(p, a) / MAX_PONTOS * 100) }))
+      .map((p) => ({ p, pct: Math.round((pontos(p, a) / MAX_PONTOS) * 100) }))
       .sort((x, y) => y.pct - x.pct || (x.p.ordem || 0) - (y.p.ordem || 0));
-    return { a, ranking, empresa: a.quem === 'empresa' || a.volume === 'muito' };
+    return {
+      a,
+      ranking,
+      empresa: a.quem === "empresa" || a.volume === "muito",
+    };
   }
 
   const api = { MAX_PONTOS, pontos, calcular };
   root.GeloQuiz = api;
-  if (typeof module === 'object' && module.exports) module.exports = api;
-})(typeof window !== 'undefined' ? window : globalThis);
+  if (typeof module === "object" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
