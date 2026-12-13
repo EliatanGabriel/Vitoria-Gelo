@@ -498,6 +498,7 @@ let carregando = true;
 let semeado = false;
 let fotosMap = {};
 let erroCarregamento = "";
+let erroConexao = "";
 let quizTimer = null;
 const store = { db: null };
 const state = { q: 0, resp: {}, result: null, filtro: null, fixar: false };
@@ -857,15 +858,21 @@ async function iniciarArmazenamento() {
   const supabaseUrl = window.SUPABASE_URL || "";
   const supabaseKey =
     window.SUPABASE_ANON_KEY || window.SUPABASE_PUBLISHABLE_KEY || "";
-  if (supabaseUrl && supabaseKey && window.criarSupabaseDb) {
+  const supabaseConfigurado = !!(supabaseUrl && supabaseKey);
+  if (supabaseConfigurado) {
     try {
+      if (!window.criarSupabaseDb || !window.supabase)
+        throw new Error("Supabase JS não carregou.");
       db = window.criarSupabaseDb(supabaseUrl, supabaseKey);
     } catch (e) {
       db = null;
+      erroConexao =
+        "Não foi possível conectar ao Supabase. As alterações feitas na administração não serão publicadas. Recarregue a página ou verifique sua conexão.";
+      if (window.reportarErro) window.reportarErro(e, "supabase-init");
     }
   }
 
-  if (!db) {
+  if (!db && !supabaseConfigurado) {
     try {
       db =
         window.claude && window.claude.use
@@ -991,20 +998,25 @@ async function subirFotoRemota(key, dataUrl) {
 
   const ext = extensaoImagem(blob.type);
   const path = id + "." + ext;
-  await removerFotoRemota(key);
   const { error } = await bucket.upload(path, blob, {
     upsert: true,
     contentType: blob.type,
-    cacheControl: "31536000",
+    // Fotos podem ser trocadas: cache curto + versão na URL abaixo.
+    cacheControl: "3600",
   });
   if (error) {
     // Sem o bucket novo, preserva o upload base64 anterior.
     if (bucketFotoAusente(error)) return valor;
     throw error;
   }
+  // Remove sobras de outras extensões (ex.: trocou PNG por JPEG).
+  const outras = ["jpg", "jpeg", "png", "webp"].filter((e) => e !== ext);
+  const limpeza = bucket.remove(outras.map((e) => id + "." + e));
+  if (limpeza && typeof limpeza.catch === "function") limpeza.catch(() => {});
   const { data } = bucket.getPublicUrl(path);
   if (!data || !data.publicUrl) throw new Error("imagem");
-  return data.publicUrl;
+  // `?v=` troca a URL a cada upload, então navegador/CDN não reaproveitam a foto antiga.
+  return data.publicUrl + "?v=" + Date.now().toString(36);
 }
 
 function bucketFotoAusente(error) {
@@ -1036,6 +1048,7 @@ async function removerFotoRemota(key) {
 }
 
 async function gravarFotoDoc(k, data) {
+  if (erroConexao) throw new Error("sem-supabase");
   if (store.db) {
     const docRef = store.db.doc("fotos/" + k);
     if (store.db.__supabase) {
@@ -1048,6 +1061,7 @@ async function gravarFotoDoc(k, data) {
       if (data) m[k] = valor;
       else delete m[k];
       fotosMap = m;
+      refrescar();
       return;
     }
 
@@ -1057,6 +1071,7 @@ async function gravarFotoDoc(k, data) {
     if (data) m[k] = data;
     else delete m[k];
     fotosMap = m;
+    refrescar();
     return;
   }
   const antes = fotosMap,
@@ -1068,8 +1083,10 @@ async function gravarFotoDoc(k, data) {
     fotosMap = antes;
     throw new Error("local");
   }
+  refrescar();
 }
 async function gravarProduto(p) {
+  if (erroConexao) throw new Error("sem-supabase");
   if (store.db) {
     await semear();
     let produto = p;
@@ -1080,6 +1097,12 @@ async function gravarProduto(p) {
       else if (!p.foto) await removerFotoRemota(key);
     }
     await store.db.doc("produtos/" + p.id).set(produto);
+    const i = prodsDb.findIndex((x) => x.id === produto.id);
+    const novo = prodsDb.slice();
+    if (i >= 0) novo[i] = produto;
+    else novo.push(produto);
+    prodsDb = novo;
+    recalcular();
     return;
   }
   const i = produtos.findIndex((x) => x.id === p.id);
@@ -1094,10 +1117,13 @@ async function gravarProduto(p) {
   }
 }
 async function excluirProduto(id) {
+  if (erroConexao) throw new Error("sem-supabase");
   if (store.db) {
     await semear();
     if (store.db.__supabase) await removerFotoRemota("produto-" + id);
     await store.db.doc("produtos/" + id).delete();
+    prodsDb = prodsDb.filter((x) => x.id !== id);
+    recalcular();
     return;
   }
   const antes = produtos;
@@ -1147,6 +1173,7 @@ async function migrarFotosParaStorage() {
 }
 
 async function gravarCfg(novo) {
+  if (erroConexao) throw new Error("sem-supabase");
   if (store.db) {
     const atual = cfg || {};
     const entrada = novo || {};
@@ -1166,12 +1193,18 @@ async function gravarCfg(novo) {
       delete patch.senhaHash;
       remove.push("senhaHash");
       await configRef.patch(patch, [...new Set(remove)]);
+      const resultado = { ...atual, ...patch };
+      for (const key of new Set(remove)) delete resultado[key];
+      cfg = resultado;
+      refrescar();
       return;
     }
 
     const salvar = { ...atual, ...entrada, iniciado: true };
     if (store.db.__supabase) delete salvar.senhaHash;
     await configRef.set(salvar);
+    cfg = salvar;
+    refrescar();
     return;
   }
   const antes = cfg;
@@ -1199,7 +1232,19 @@ function sincronizarAdminSupabase(session) {
   else refrescar();
 }
 
-function msgErroGravar() {
+function msgErroGravar(err) {
+  if (err && err.message === "sem-supabase")
+    return "Sem conexão com o Supabase. As alterações não foram publicadas. Recarregue a página.";
+  const codigo = err && (err.code || err.status);
+  const texto = String((err && (err.message || err.details || err.hint)) || "");
+  if (
+    codigo === "42501" ||
+    codigo === 401 ||
+    codigo === 403 ||
+    codigo === "PGRST301" ||
+    /permission denied|row-level security|jwt|not authorized/i.test(texto)
+  )
+    return "Sua conta não tem permissão para publicar. Entre com a conta de administrador e tente de novo.";
   if (store.db && store.db.__supabase)
     return "Não foi possível salvar. Verifique sua sessão admin e as permissões do Supabase.";
   if (store.db)
@@ -2620,6 +2665,8 @@ function telaCatalogo(keep) {
 }
 
 /* ===== Administração ===== */
+const avisoConexao = () =>
+  erroConexao ? `<p class="msg erro" role="alert">${esc(erroConexao)}</p>` : "";
 function telaAdm(keep) {
   if (!admin.logado) return telaLogin();
   const cab = `
@@ -2629,9 +2676,9 @@ function telaAdm(keep) {
       <button class="btn plain small" type="button" data-sair>Sair</button>
     </div>`;
   if (admin.edit && admin.edit.tipo === "produto")
-    return setView(cab + formProduto(), keep);
+    return setView(cab + avisoConexao() + formProduto(), keep);
   if (admin.edit && admin.edit.tipo === "link")
-    return setView(cab + formLink(), keep);
+    return setView(cab + avisoConexao() + formLink(), keep);
   const abas = [
     ["produtos", "Produtos"],
     ["categorias", "Categorias"],
@@ -2667,6 +2714,7 @@ function telaAdm(keep) {
                       : formAjustes();
   setView(
     cab +
+      avisoConexao() +
       tabs +
       `<section id="painel-${admin.aba}" role="tabpanel" aria-labelledby="tab-${admin.aba}">${corpo}</section>`,
     keep,
@@ -2677,6 +2725,15 @@ function telaAdm(keep) {
 }
 
 function telaLogin() {
+  if (erroConexao) {
+    setView(`
+      ${topo('<a class="back" href="#inicio">← Voltar</a>')}
+      <h2 class="adm-h" data-foco>Área da <em>administração</em></h2>
+      ${avisoConexao()}
+      <p class="res-text">A administração precisa do Supabase para publicar as alterações. Recarregue a página e tente de novo.</p>
+    `);
+    return;
+  }
   const supabaseLogin = store.db && store.db.__supabase;
   setView(`
     ${topo('<a class="back" href="#inicio">← Voltar</a>')}
@@ -3066,12 +3123,12 @@ function refrescar() {
   if (rota === "quiz" || rota === "parceiro") return;
   if (rota === "adm") {
     if (edicaoEmAndamento()) return;
-    if (
-      admin.logado &&
-      !admin.edit &&
-      admin.aba !== "sobre" &&
-      admin.aba !== "ajustes"
-    )
+    // Sem sessão admin (ou com sessão expirada) precisa mostrar o login.
+    if (!admin.logado) {
+      telaAdm();
+      return;
+    }
+    if (!admin.edit && admin.aba !== "sobre" && admin.aba !== "ajustes")
       telaAdm(true);
     return;
   }
@@ -3423,7 +3480,7 @@ app.addEventListener("submit", async (e) => {
           } catch (x) {}
           mostrarErroFormulario(
             document.getElementById("login-erro") || erro,
-            "E-mail, senha ou permissão admin incorretos.",
+            "E-mail ou senha incorretos, ou esta conta não tem permissão de administrador.",
             "adm-senha",
           );
           return;
