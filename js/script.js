@@ -696,44 +696,92 @@ async function sha(txt) {
     .map((x) => x.toString(16).padStart(2, "0"))
     .join("");
 }
+function erroFoto(codigo) {
+  const err = new Error(codigo);
+  err.foto = true;
+  err.codigoFoto = codigo;
+  return err;
+}
+
 function msgErroFoto(err) {
+  if (err && err.codigoFoto === "tamanho")
+    return "A imagem tem mais de 15 MB. Escolha uma foto menor ou salve em JPG.";
+  if (err && err.codigoFoto === "heic")
+    return "Foto do celular em HEIC: este navegador não consegue ler. Envie em JPG ou PNG.";
+  if (err && err.codigoFoto === "formato")
+    return "Formato não aceito. Envie a foto em JPG, PNG ou WebP.";
+  if (err && err.codigoFoto === "imagem-limite")
+    return "A imagem não pôde ser reduzida para o tamanho permitido. Tente outra foto.";
   if (err && err.message === "imagem-limite")
     return "A imagem não pôde ser reduzida para o tamanho permitido. Tente outra foto.";
-  return "Não foi possível ler essa imagem. Tente outra foto.";
+  return "Não foi possível ler essa imagem. Envie a foto em JPG ou PNG.";
+}
+
+async function abrirImagem(file) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, {
+        imageOrientation: "from-image",
+      });
+      if (bitmap && bitmap.width && bitmap.height) return bitmap;
+      if (bitmap && typeof bitmap.close === "function") bitmap.close();
+    } catch (_) {}
+  }
+
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  try {
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(erroFoto("leitura"));
+      try {
+        img.src = url;
+      } catch (err) {
+        reject(err);
+      }
+    });
+    if (!img.naturalWidth || !img.naturalHeight) throw erroFoto("leitura");
+    return img;
+  } finally {
+    try {
+      URL.revokeObjectURL(url);
+    } catch (_) {}
+  }
 }
 
 function reduzirFoto(file, max, limite, ar) {
   return new Promise((ok, falha) => {
-    if (
-      !file ||
-      !/^image\//i.test(file.type || "") ||
-      (file.size != null && file.size > 15 * 1024 * 1024)
-    ) {
-      falha(new Error("imagem"));
+    const tipo = String((file && file.type) || "").toLowerCase();
+    const nome = String((file && file.name) || "");
+    if (!file || tipo === "image/svg+xml") {
+      falha(erroFoto("formato"));
+      return;
+    }
+    if (!/^image\//i.test(tipo)) {
+      falha(erroFoto(/\.hei[cf]$/i.test(nome) ? "heic" : "formato"));
+      return;
+    }
+    if (file.size != null && file.size > 15 * 1024 * 1024) {
+      falha(erroFoto("tamanho"));
       return;
     }
 
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    let revogado = false;
-    function revogar() {
-      if (!revogado) {
-        try {
-          URL.revokeObjectURL(url);
-        } catch (_) {}
-        revogado = true;
-      }
+    let fonte = null;
+    function limpar() {
+      if (fonte && typeof fonte.close === "function") fonte.close();
+      fonte = null;
     }
     function recusar(err) {
-      revogar();
-      falha(err instanceof Error ? err : new Error("imagem"));
+      limpar();
+      falha(err && err.foto ? err : erroFoto("leitura"));
     }
 
-    img.onload = () => {
-      try {
-        const larguraOriginal = img.naturalWidth || img.width;
-        const alturaOriginal = img.naturalHeight || img.height;
-        if (!larguraOriginal || !alturaOriginal) throw new Error("imagem");
+    abrirImagem(file)
+      .then((imagem) => {
+        fonte = imagem;
+        const larguraOriginal = fonte.naturalWidth || fonte.width;
+        const alturaOriginal = fonte.naturalHeight || fonte.height;
+        if (!larguraOriginal || !alturaOriginal) throw erroFoto("leitura");
 
         let sx = 0,
           sy = 0,
@@ -758,9 +806,9 @@ function reduzirFoto(file, max, limite, ar) {
           canvas.width = Math.max(1, Math.round(baseW * escala));
           canvas.height = Math.max(1, Math.round(baseH * escala));
           const contexto = canvas.getContext("2d");
-          if (!contexto) throw new Error("imagem");
+          if (!contexto) throw erroFoto("leitura");
           contexto.drawImage(
-            img,
+            fonte,
             sx,
             sy,
             sw,
@@ -786,19 +834,14 @@ function reduzirFoto(file, max, limite, ar) {
           }
           resultado = renderizar(escala, qualidade);
         }
-        if (resultado.length > limite) throw new Error("imagem-limite");
-        revogar();
+        if (resultado.length > limite) throw erroFoto("imagem-limite");
+        limpar();
         ok(resultado);
-      } catch (err) {
-        recusar(err);
-      }
-    };
-    img.onerror = () => recusar(new Error("imagem"));
-    try {
-      img.src = url;
-    } catch (err) {
-      recusar(err);
-    }
+      })
+      .catch((err) => {
+        const heic = /heic|heif/i.test(tipo) || /\.hei[cf]$/i.test(nome);
+        recusar(heic ? erroFoto("heic") : err);
+      });
   });
 }
 const razao = (s) => {
@@ -2818,7 +2861,7 @@ function formProduto() {
         <div class="foto-row">
           <div class="foto-prev" id="foto-prev">${foto ? `<img src="${esc(foto)}" alt="Foto do produto">` : "Sem foto"}</div>
           <div class="field">
-            <input type="file" id="f-foto" accept="image/*">
+            <input type="file" id="f-foto" accept="image/jpeg,image/png,image/webp">
             <small>Proporção 4:5 (vertical), tamanho sugerido 800 × 1000 px. Se for outra proporção, o site corta no centro. Sem foto, aparece o desenho do saco de gelo.</small>
             <button class="btn small plain" type="button" data-tirar-foto style="align-self:flex-start;padding-left:0">Remover foto</button>
           </div>
@@ -2855,7 +2898,7 @@ function formProduto() {
 
 function botaoFoto(tipo, id, tem, rotulo) {
   return `<div class="slot-a">
-    <label class="btn small filebtn">${rotulo || "Trocar foto"}<input class="sr" type="file" accept="image/*" data-foto-tipo="${tipo}" data-foto-id="${esc(id)}"></label>
+    <label class="btn small filebtn">${rotulo || "Trocar foto"}<input class="sr" type="file" accept="image/jpeg,image/png,image/webp" data-foto-tipo="${tipo}" data-foto-id="${esc(id)}"></label>
     ${tem ? `<button class="btn small plain" type="button" data-foto-reset="${tipo}" data-foto-id="${esc(id)}">Voltar à original</button>` : ""}
   </div>`;
 }
@@ -2977,7 +3020,7 @@ function formLink() {
         <div class="slot-prev" id="link-prev" style="--ar:${PROP_LINK.ar}">${linkFotoAtual() ? `<img src="${esc(linkFotoAtual())}" alt="Foto do card">` : "Sem foto"}</div>
         <small>Tamanho sugerido: ${PROP_LINK.px}. O título e o botão ficam no lado direito do card, então deixe o assunto da foto no lado esquerdo. Sem foto, o card aparece em marrom escuro.</small>
         <div class="slot-a">
-          <label class="btn small filebtn">Escolher foto<input class="sr" type="file" id="l-foto" accept="image/*"></label>
+          <label class="btn small filebtn">Escolher foto<input class="sr" type="file" id="l-foto" accept="image/jpeg,image/png,image/webp"></label>
           <button class="btn small plain" type="button" data-tirar-linkfoto>Remover foto</button>
         </div>
       </div>
@@ -3426,12 +3469,7 @@ app.addEventListener("change", async (e) => {
       aviso("Foto trocada.");
       telaAdm(true);
     } catch (x) {
-      aviso(
-        x && (x.message === "imagem" || x.message === "imagem-limite")
-          ? msgErroFoto(x)
-          : msgErroGravar(x),
-        true,
-      );
+      aviso(x && x.foto ? msgErroFoto(x) : msgErroGravar(x), true);
     }
     return;
   }
