@@ -1048,6 +1048,8 @@ async function subirFotoRemota(key, dataUrl) {
     cacheControl: "3600",
   });
   if (error) {
+    // Se o bucket não existir, lancar erro em vez de retornar dados inválidos.
+    if (bucketFotoAusente(error)) throw new Error("bucket-nao-existe");
     // Sem o bucket novo, preserva o upload base64 anterior.
     if (bucketFotoAusente(error)) return valor;
     throw error;
